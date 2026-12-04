@@ -339,8 +339,24 @@ function showGlobalError(error) {
   showToast(error.message || String(error), 'error');
   setTimeout(() => box.classList.add('hidden'), 7000);
 }
-function tableLoading(colspan, message = 'กำลังโหลดข้อมูล...') {
-  return `<tr><td colspan="${colspan}" class="table-empty loading-state"><span class="spinner"></span><strong>${escapeHtml(message)}</strong></td></tr>`;
+function tableLoading(colspan, message = 'กำลังโหลดข้อมูล...', rows = 4) {
+  const cols = Math.max(1, Number(colspan) || 5);
+  const widths = ['lg', 'md', 'sm', 'md', 'sm'];
+  const skeletonRows = Array.from({ length: rows }, (_, rIdx) => {
+    const cells = Array.from({ length: cols }, (_, cIdx) => {
+      const size = widths[(rIdx + cIdx) % widths.length];
+      return `<td><span class="skeleton-line ${size}"></span></td>`;
+    }).join('');
+    return `<tr class="skeleton-row" aria-label="${escapeHtml(message)}">${cells}</tr>`;
+  }).join('');
+  return skeletonRows;
+}
+function cardSkeletonLoading(count = 3) {
+  return `<div class="skeleton-card-stack">${Array.from({ length: count }, () => `
+    <div class="skeleton-card-item">
+      <span class="skeleton-line lg"></span>
+      <span class="skeleton-line sm"></span>
+    </div>`).join('')}</div>`;
 }
 function tableEmpty(colspan, icon, title, detail = '', actionHtml = '') {
   return `<tr><td colspan="${colspan}" class="table-empty"><div class="table-empty-card"><i data-lucide="${icon}"></i><strong>${escapeHtml(title)}</strong>${detail ? `<span>${escapeHtml(detail)}</span>` : ''}${actionHtml}</div></td></tr>`;
@@ -379,6 +395,7 @@ const viewMeta = {
   dashboard: ['แดชบอร์ดควบคุม', 'ภาพรวมรายได้ เอกสาร และงานค้าง', 'layout-dashboard'],
   documents: ['คลังเอกสาร', 'จัดการใบเสนอราคา ใบแจ้งหนี้ ใบวางบิล ใบเสร็จ และใบส่งของ / ใบส่งมอบงาน', 'file-plus-2'],
   repairs: ['งานรับซ่อม', 'บันทึกใบรับเครื่องซ่อม ติดตามสถานะ และหนังสือสัญญาความยินยอมส่งซ่อมต่อศูนย์เฉพาะทาง', 'wrench'],
+  warranty: ['เช็คประกัน & S/N', 'ค้นหาวันหมดประกันและประวัติการซ่อมจากหมายเลข Serial Number (S/N)', 'shield-check'],
   customers: ['รายชื่อลูกค้า', 'ข้อมูลลูกค้าและกฎการหัก ณ ที่จ่าย', 'users'],
   products: ['สินค้าและบริการ', 'คลังรายการมาตรฐาน ค่าแรง อะไหล่ และค่าใช้จ่าย', 'package'],
   reports: ['รายงานการเงิน', 'รายงานรายได้ ลูกหนี้ ภาษี ยอดขาย และเอกสารยกเลิก', 'chart-no-axes-combined'],
@@ -387,7 +404,7 @@ const viewMeta = {
 };
 
 async function switchView(name) {
-  const requiredPermission = { dashboard:'dashboard.view', documents:'document.view', repairs:'document.view', customers:'customer.view', products:'product.view', reports:'report.view', audit:'audit.view', settings:'settings.view' }[name];
+  const requiredPermission = { dashboard:'dashboard.view', documents:'document.view', repairs:'document.view', warranty:'document.view', customers:'customer.view', products:'product.view', reports:'report.view', audit:'audit.view', settings:'settings.view' }[name];
   if (requiredPermission && !hasPermission(requiredPermission)) {
     showToast('คุณไม่มีสิทธิ์เปิดหน้านี้', 'warning');
     return;
@@ -411,6 +428,7 @@ async function switchView(name) {
     if (name === 'dashboard') checkAttachExpiryForDashboard();
     if (name === 'documents') await loadDocuments();
     if (name === 'repairs') await loadRepairs();
+    if (name === 'warranty') await loadWarrantyLookup();
     if (name === 'customers') await loadCustomers();
     if (name === 'products') await loadProducts();
     if (name === 'reports') await loadReport();
@@ -570,16 +588,23 @@ async function uploadSelectedImage(type) {
 
 async function loadDashboard() {
   const months = Number($('#dashboard-period')?.value || 6);
-  $('#recent-documents').innerHTML = tableLoading(5, 'กำลังโหลดเอกสารล่าสุด...');
+  $('#recent-documents').innerHTML = tableLoading(5, 'กำลังโหลดเอกสารล่าสุด...', 5);
   const overdue = $('#overdue-list');
-  overdue.className = 'empty-state loading-panel';
-  overdue.innerHTML = '<span class="spinner"></span><strong>กำลังโหลดงานค้าง...</strong><span>ระบบกำลังตรวจสอบเอกสารที่ควรติดตาม</span>';
+  overdue.className = '';
+  overdue.innerHTML = cardSkeletonLoading(3);
   refreshIcons();
   const result = await request(`/dashboard?months=${months}`);
   $('#stat-income').textContent = money(result.stats.monthly_income);
   $('#stat-outstanding').textContent = money(result.stats.outstanding);
   $('#stat-withholding').textContent = money(result.stats.yearly_withholding);
   $('#stat-fee').textContent = money(result.stats.yearly_transfer_fee);
+
+  const rs = result.repairs_summary || { pending: 0, in_progress: 0, sent_out: 0, done: 0, active_total: 0 };
+  if ($('#dash-repair-pending')) $('#dash-repair-pending').textContent = rs.pending ?? 0;
+  if ($('#dash-repair-progress')) $('#dash-repair-progress').textContent = rs.in_progress ?? 0;
+  if ($('#dash-repair-sentout')) $('#dash-repair-sentout').textContent = rs.sent_out ?? 0;
+  if ($('#dash-repair-done')) $('#dash-repair-done').textContent = rs.done ?? 0;
+  updateSidebarRepairBadge(rs.active_total ?? 0);
 
   if (!result.overdue.length) {
     overdue.className = 'empty-state';
@@ -3281,14 +3306,28 @@ $('#logout-button').addEventListener('click', () => { clearToken(); location.rep
 document.addEventListener('keydown', (event) => {
   const tagName = event.target?.tagName?.toLowerCase();
   const isTypingLongText = tagName === 'textarea';
+  const globalSearchOpen = !$('#global-search-modal')?.classList.contains('hidden');
   const reasonOpen = !$('#reason-modal')?.classList.contains('hidden');
   const auditOpen = !$('#audit-modal')?.classList.contains('hidden');
   const documentOpen = !$('#document-modal')?.classList.contains('hidden');
 
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (globalSearchOpen) closeGlobalSearch();
+    else openGlobalSearch();
+    return;
+  }
+
   if (event.key === 'Escape') {
-    if (reasonOpen) closeReasonModal(null);
+    if (globalSearchOpen) closeGlobalSearch();
+    else if (reasonOpen) closeReasonModal(null);
     else if (auditOpen) closeAuditModal();
     else if (documentOpen) closeDocumentModal();
+    return;
+  }
+
+  if (globalSearchOpen) {
+    handleGlobalSearchKeydown(event);
     return;
   }
 
@@ -3297,12 +3336,6 @@ document.addEventListener('keydown', (event) => {
     if (state.documentWizardStep < 3) $('#wizard-next')?.click();
     else $('#save-document')?.click();
     return;
-  }
-
-  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
-    event.preventDefault();
-    switchView('documents');
-    $('#document-search').focus();
   }
 });
 
@@ -3913,3 +3946,366 @@ $('#repair-form')?.addEventListener('submit', handleRepairSubmit);
 $('#repair-filter-button')?.addEventListener('click', () => loadRepairs());
 $('#repair-search')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadRepairs(); });
 $('#repair-status-filter')?.addEventListener('change', () => loadRepairs());
+
+// ============================================================================
+// Collapsible Sidebar + Nav Badge + Dashboard Repair Jump
+// ============================================================================
+function updateSidebarRepairBadge(count) {
+  const badge = $('#nav-repair-badge');
+  if (!badge) return;
+  const num = Number(count || 0);
+  badge.textContent = num > 99 ? '99+' : String(num);
+  badge.classList.toggle('hidden', num <= 0);
+}
+
+function applySidebarCollapsed(collapsed) {
+  const layout = $('.app-layout');
+  const btn = $('#sidebar-collapse-btn');
+  if (!layout) return;
+  layout.classList.toggle('sidebar-collapsed', collapsed);
+  if (btn) {
+    btn.innerHTML = `<i data-lucide="${collapsed ? 'panel-left-open' : 'panel-left-close'}"></i>`;
+    btn.title = collapsed ? 'ขยายแถบเมนู' : 'พับแถบเมนู';
+    refreshIcons();
+  }
+}
+
+(function initSidebarCollapse() {
+  const saved = localStorage.getItem('tong_billing_sidebar_collapsed') === '1';
+  applySidebarCollapsed(saved);
+  $('#sidebar-collapse-btn')?.addEventListener('click', () => {
+    const next = !$('.app-layout')?.classList.contains('sidebar-collapsed');
+    localStorage.setItem('tong_billing_sidebar_collapsed', next ? '1' : '0');
+    applySidebarCollapsed(next);
+  });
+})();
+
+$$('[data-repair-jump]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const targetStatus = btn.dataset.repairJump || 'all';
+    const filterSelect = $('#repair-status-filter');
+    if (filterSelect) filterSelect.value = targetStatus;
+    await switchView('repairs');
+  });
+});
+
+$('#dashboard-new-repair')?.addEventListener('click', async () => {
+  await switchView('repairs');
+  openRepairModal();
+});
+
+// ============================================================================
+// Global Quick Search (Ctrl+K)
+// ============================================================================
+let globalSearchSeq = 0;
+let globalSearchActiveIndex = -1;
+
+function openGlobalSearch(initialQuery = '') {
+  const modal = $('#global-search-modal');
+  const input = $('#global-search-input');
+  if (!modal || !input) return;
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  if (initialQuery) {
+    input.value = initialQuery;
+    runGlobalSearch(initialQuery);
+  }
+  setTimeout(() => {
+    input.focus();
+    input.select();
+  }, 20);
+  refreshIcons();
+}
+
+function closeGlobalSearch() {
+  const modal = $('#global-search-modal');
+  if (!modal) return;
+  modal.classList.add('hidden');
+  document.body.style.overflow = $('#document-modal')?.classList.contains('hidden') === false ? 'hidden' : '';
+  globalSearchActiveIndex = -1;
+}
+
+function warrantyBadgeHtml(warranty) {
+  if (!warranty) return '<span class="warranty-badge is-unspecified">ไม่ระบุ</span>';
+  const st = warranty.status;
+  const clsMap = {
+    ACTIVE: 'is-active',
+    LIFETIME: 'is-lifetime',
+    EXPIRING_SOON: 'is-expiring',
+    EXPIRED: 'is-expired',
+    NONE: 'is-none',
+    UNSPECIFIED: 'is-unspecified'
+  };
+  const cls = clsMap[st] || 'is-unspecified';
+  const endText = warranty.end_date ? ` · หมด ${dateThai(warranty.end_date)}` : '';
+  return `<span class="warranty-badge ${cls}">${escapeHtml(warranty.status_label || 'ไม่ระบุ')}${st === 'EXPIRED' ? endText : ''}</span>`;
+}
+
+async function runGlobalSearch(rawQuery) {
+  const container = $('#global-search-results');
+  if (!container) return;
+  const q = String(rawQuery || '').trim();
+  globalSearchActiveIndex = -1;
+
+  if (!q) {
+    container.innerHTML = `
+      <div class="quick-search-empty">
+        <i data-lucide="sparkles"></i>
+        <strong>พิมพ์คำค้นหาเพื่อกระโดดไปยังข้อมูลได้ทันที</strong>
+        <span>รองรับเลขที่เอกสาร (เช่น QT, IN, RC), ใบรับซ่อม (RP), หมายเลข S/N, ชื่อลูกค้า หรือเบอร์โทร</span>
+      </div>`;
+    refreshIcons();
+    return;
+  }
+
+  const seq = ++globalSearchSeq;
+  container.innerHTML = cardSkeletonLoading(3);
+
+  try {
+    const res = await request(`/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+    if (seq !== globalSearchSeq) return;
+
+    const groups = [];
+
+    if (res.serials?.length) {
+      groups.push(`
+        <div class="quick-search-group">
+          <div class="quick-search-group-title"><i data-lucide="shield-check"></i> เช็คประกัน & S/N (${res.serials.length})</div>
+          ${res.serials.map((s) => `
+            <button type="button" class="quick-search-item" data-gs-action="warranty" data-gs-value="${escapeHtml(s.serial_number)}">
+              <div class="quick-search-item-main">
+                <strong><span class="sn-chip">${escapeHtml(s.serial_number)}</span> ${escapeHtml(s.description)}</strong>
+                <small>${escapeHtml(s.customer_name)} · เอกสาร ${escapeHtml(s.document_number)} (${dateThai(s.document_date)})</small>
+              </div>
+              <div class="quick-search-item-meta">${warrantyBadgeHtml(s.warranty)}</div>
+            </button>`).join('')}
+        </div>`);
+    }
+
+    if (res.documents?.length) {
+      groups.push(`
+        <div class="quick-search-group">
+          <div class="quick-search-group-title"><i data-lucide="file-text"></i> เอกสาร (${res.documents.length})</div>
+          ${res.documents.map((d) => `
+            <button type="button" class="quick-search-item" data-gs-action="document" data-gs-value="${d.id}">
+              <div class="quick-search-item-main">
+                <strong>${escapeHtml(d.document_number)} · ${escapeHtml(d.customer_name)}</strong>
+                <small>${DOC_LABELS[d.document_type] || d.document_type} · ${dateThai(d.document_date)}</small>
+              </div>
+              <div class="quick-search-item-meta">
+                <strong>${money(d.grand_total)}</strong>
+                <span class="status-badge status-${d.status}">${documentStatusLabel(d.status, d.document_type)}</span>
+              </div>
+            </button>`).join('')}
+        </div>`);
+    }
+
+    if (res.repairs?.length) {
+      groups.push(`
+        <div class="quick-search-group">
+          <div class="quick-search-group-title"><i data-lucide="wrench"></i> งานรับซ่อม (${res.repairs.length})</div>
+          ${res.repairs.map((r) => {
+            const st = REPAIR_STATUS_LABELS[r.status] || { label: r.status, cls: '' };
+            return `
+              <button type="button" class="quick-search-item" data-gs-action="repair" data-gs-value="${r.id}">
+                <div class="quick-search-item-main">
+                  <strong>${escapeHtml(r.ticket_number)} · ${escapeHtml(r.brand_model || '-')}</strong>
+                  <small>${escapeHtml(r.customer_name)}${r.serial_number ? ` · S/N: ${escapeHtml(r.serial_number)}` : ''} · ${escapeHtml((r.symptoms || '').slice(0, 60))}</small>
+                </div>
+                <div class="quick-search-item-meta">
+                  <span class="badge ${st.cls || ''}" style="${st.style || ''}">${escapeHtml(st.label)}</span>
+                </div>
+              </button>`;
+          }).join('')}
+        </div>`);
+    }
+
+    if (res.customers?.length) {
+      groups.push(`
+        <div class="quick-search-group">
+          <div class="quick-search-group-title"><i data-lucide="users"></i> รายชื่อลูกค้า (${res.customers.length})</div>
+          ${res.customers.map((c) => `
+            <button type="button" class="quick-search-item" data-gs-action="customer" data-gs-value="${escapeHtml(c.name)}">
+              <div class="quick-search-item-main">
+                <strong>${c.code ? `[${escapeHtml(c.code)}] ` : ''}${escapeHtml(c.name)}</strong>
+                <small>${CUSTOMER_LABELS[c.customer_type] || c.customer_type}${c.phone ? ` · โทร ${escapeHtml(c.phone)}` : ''}</small>
+              </div>
+              <div class="quick-search-item-meta"><i data-lucide="arrow-right"></i></div>
+            </button>`).join('')}
+        </div>`);
+    }
+
+    if (!groups.length) {
+      container.innerHTML = `
+        <div class="quick-search-empty">
+          <i data-lucide="search-x"></i>
+          <strong>ไม่พบข้อมูลที่ตรงกับ "${escapeHtml(q)}"</strong>
+          <span>ลองค้นหาด้วยคำสั้นลง หรือตรวจสอบตัวสะกดของเลขเอกสาร / S/N</span>
+        </div>`;
+    } else {
+      container.innerHTML = groups.join('');
+    }
+    refreshIcons();
+  } catch (err) {
+    if (seq !== globalSearchSeq) return;
+    container.innerHTML = `<div class="quick-search-empty"><i data-lucide="alert-circle"></i><strong>ค้นหาไม่สำเร็จ</strong><span>${escapeHtml(err.message || String(err))}</span></div>`;
+    refreshIcons();
+  }
+}
+
+function handleGlobalSearchKeydown(event) {
+  const items = $$('#global-search-results .quick-search-item');
+  if (!items.length) return;
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    globalSearchActiveIndex = (globalSearchActiveIndex + 1) % items.length;
+    items.forEach((el, i) => el.classList.toggle('active', i === globalSearchActiveIndex));
+    items[globalSearchActiveIndex]?.scrollIntoView({ block: 'nearest' });
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    globalSearchActiveIndex = globalSearchActiveIndex <= 0 ? items.length - 1 : globalSearchActiveIndex - 1;
+    items.forEach((el, i) => el.classList.toggle('active', i === globalSearchActiveIndex));
+    items[globalSearchActiveIndex]?.scrollIntoView({ block: 'nearest' });
+  } else if (event.key === 'Enter' && globalSearchActiveIndex >= 0) {
+    event.preventDefault();
+    items[globalSearchActiveIndex]?.click();
+  }
+}
+
+$('#global-search-trigger')?.addEventListener('click', () => openGlobalSearch());
+$$('[data-close-global-search]').forEach((el) => el.addEventListener('click', closeGlobalSearch));
+$('#global-search-input')?.addEventListener('input', debounce((e) => runGlobalSearch(e.target.value), 220));
+$('#global-search-results')?.addEventListener('click', async (event) => {
+  const item = event.target.closest('.quick-search-item');
+  if (!item) return;
+  const action = item.dataset.gsAction;
+  const value = item.dataset.gsValue;
+  closeGlobalSearch();
+  if (action === 'document') {
+    window.open(`./print.html?id=${Number(value)}`, '_blank', 'noopener');
+  } else if (action === 'repair') {
+    await switchView('repairs');
+    openRepairModal(Number(value));
+  } else if (action === 'warranty') {
+    if ($('#warranty-search-input')) $('#warranty-search-input').value = value || '';
+    await switchView('warranty');
+  } else if (action === 'customer') {
+    await switchView('customers');
+    if ($('#customer-search')) {
+      $('#customer-search').value = value || '';
+      await loadCustomers(value || '');
+    }
+  }
+});
+
+// ============================================================================
+// Warranty & S/N Lookup View
+// ============================================================================
+async function loadWarrantyLookup(forcedQuery = null) {
+  const input = $('#warranty-search-input');
+  if (forcedQuery !== null && input) input.value = forcedQuery;
+  const q = (input?.value || '').trim();
+
+  const itemsTable = $('#warranty-items-table');
+  const timeline = $('#warranty-repairs-timeline');
+  if (itemsTable) itemsTable.innerHTML = tableLoading(8, 'กำลังค้นหาข้อมูลประกันและ S/N...', 4);
+  if (timeline) timeline.innerHTML = cardSkeletonLoading(2);
+
+  try {
+    const res = await request(`/search/warranty?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
+    const summary = res.summary || { total_items: 0, active_warranty: 0, expiring_soon: 0, expired: 0, total_repairs: 0 };
+
+    if ($('#warranty-stat-total')) $('#warranty-stat-total').textContent = summary.total_items;
+    if ($('#warranty-stat-active')) $('#warranty-stat-active').textContent = summary.active_warranty;
+    if ($('#warranty-stat-expiring')) $('#warranty-stat-expiring').textContent = summary.expiring_soon;
+    if ($('#warranty-stat-repairs')) $('#warranty-stat-repairs').textContent = summary.total_repairs;
+    if ($('#warranty-stat-mode')) {
+      $('#warranty-stat-mode').textContent = q ? `ผลการค้นหา "${q}"` : 'รายการล่าสุดในระบบ';
+    }
+
+    const items = res.items || [];
+    if ($('#warranty-items-count')) $('#warranty-items-count').textContent = `${items.length} รายการ`;
+    if (itemsTable) {
+      if (!items.length) {
+        itemsTable.innerHTML = tableEmpty(
+          8,
+          'shield-off',
+          q ? `ไม่พบรายการสินค้า/ประกันสำหรับ "${q}"` : 'ยังไม่มีรายการที่ระบุ S/N หรือระยะเวลารับประกัน',
+          'เมื่อออกเอกสารที่มีการระบุ S/N หรือระยะเวลารับประกัน ข้อมูลจะปรากฏในหน้านี้โดยอัตโนมัติ'
+        );
+      } else {
+        itemsTable.innerHTML = items.map((row) => `
+          <tr>
+            <td>${row.serial_number ? `<span class="sn-chip">${escapeHtml(row.serial_number)}</span>` : '<span class="muted">-</span>'}</td>
+            <td><strong>${escapeHtml(row.description)}</strong><div style="font-size:12px;color:var(--muted);">${row.quantity} ${escapeHtml(row.unit || '')} · ${money(row.line_total)}</div></td>
+            <td><strong>${escapeHtml(row.customer_name)}</strong>${row.customer_phone ? `<div style="font-size:12px;color:var(--muted);">${escapeHtml(row.customer_phone)}</div>` : ''}</td>
+            <td><span class="type-badge">${DOC_LABELS[row.document_type] || row.document_type}</span> <strong>${escapeHtml(row.document_number)}</strong></td>
+            <td>${dateThai(row.document_date)}</td>
+            <td>${escapeHtml(row.warranty_period || '-')}${row.warranty?.end_date ? `<div style="font-size:11.5px;color:var(--muted);">หมด ${dateThai(row.warranty.end_date)}</div>` : ''}</td>
+            <td>${warrantyBadgeHtml(row.warranty)}</td>
+            <td class="actions-cell">
+              <a class="icon-button" href="./print.html?id=${row.document_id}" target="_blank" rel="noopener" title="เปิดดู/พิมพ์เอกสาร"><i data-lucide="printer"></i></a>
+            </td>
+          </tr>`).join('');
+      }
+    }
+
+    const repairs = res.repairs || [];
+    if ($('#warranty-repairs-count')) $('#warranty-repairs-count').textContent = `${repairs.length} รายการ`;
+    if (timeline) {
+      if (!repairs.length) {
+        timeline.innerHTML = `
+          <div class="empty-state">
+            <i data-lucide="wrench"></i>
+            <strong>${q ? `ไม่พบประวัติงานรับซ่อมสำหรับ "${escapeHtml(q)}"` : 'ยังไม่มีประวัติงานซ่อมที่ระบุ S/N'}</strong>
+            <span>ข้อมูลใบรับเครื่องซ่อมที่มี S/N หรือตรงกับคำค้นหาจะแสดงเป็นไทม์ไลน์ที่นี่</span>
+          </div>`;
+      } else {
+        timeline.innerHTML = repairs.map((r) => {
+          const st = REPAIR_STATUS_LABELS[r.status] || { label: r.status, cls: '' };
+          return `
+            <article class="warranty-timeline-card">
+              <div class="warranty-timeline-main">
+                <div class="warranty-timeline-head">
+                  <strong>${escapeHtml(r.ticket_number)}</strong>
+                  <span class="badge ${st.cls || ''}" style="${st.style || ''}">${escapeHtml(st.label)}</span>
+                  ${r.is_subcontract ? '<span class="badge badge-warning" style="font-size:11px;">ส่งต่อศูนย์เฉพาะทาง</span>' : ''}
+                  ${r.serial_number ? `<span class="sn-chip">S/N: ${escapeHtml(r.serial_number)}</span>` : ''}
+                </div>
+                <p class="warranty-timeline-symptoms"><strong>${escapeHtml(r.brand_model || '-')}</strong> — ${escapeHtml(r.symptoms || '-')}</p>
+                ${r.technician_notes ? `<p class="warranty-timeline-symptoms" style="color:var(--muted);font-size:12.5px;">บันทึกช่าง: ${escapeHtml(r.technician_notes)}</p>` : ''}
+                <div class="warranty-timeline-meta">
+                  <span>ลูกค้า: ${escapeHtml(r.customer_name)}${r.customer_phone ? ` (${escapeHtml(r.customer_phone)})` : ''}</span>
+                  <span>รับเครื่อง: ${dateThai(r.ticket_date)}</span>
+                  <span>ประเมินราคา: ${money(r.estimated_cost || 0)}</span>
+                </div>
+              </div>
+              <div class="actions-cell">
+                <button type="button" class="btn btn-secondary btn-small" data-warranty-open-repair="${r.id}"><i data-lucide="pencil"></i> ดู/แก้ไข</button>
+                <a class="btn btn-ghost btn-small" href="./print.html?repair_id=${r.id}" target="_blank" rel="noopener"><i data-lucide="printer"></i> พิมพ์ใบซ่อม</a>
+              </div>
+            </article>`;
+        }).join('');
+      }
+    }
+    refreshIcons();
+  } catch (error) {
+    showGlobalError(error);
+  }
+}
+
+$('#warranty-search-form')?.addEventListener('submit', (e) => {
+  e.preventDefault();
+  loadWarrantyLookup();
+});
+$('#warranty-search-clear')?.addEventListener('click', () => {
+  if ($('#warranty-search-input')) $('#warranty-search-input').value = '';
+  loadWarrantyLookup('');
+});
+$('#warranty-repairs-timeline')?.addEventListener('click', async (event) => {
+  const btn = event.target.closest('[data-warranty-open-repair]');
+  if (!btn) return;
+  const repairId = Number(btn.dataset.warrantyOpenRepair);
+  await switchView('repairs');
+  openRepairModal(repairId);
+});

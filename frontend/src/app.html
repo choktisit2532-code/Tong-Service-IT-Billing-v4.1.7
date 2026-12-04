@@ -36,17 +36,21 @@
           <strong id="sidebar-shop-name">Tong Service IT</strong>
           <span>ระบบจัดการบัญชี</span>
         </div>
+        <button id="sidebar-collapse-btn" class="sidebar-collapse-btn" type="button" title="พับ/ขยายแถบเมนู" aria-label="พับ/ขยายแถบเมนู">
+          <i data-lucide="panel-left-close"></i>
+        </button>
       </div>
 
       <nav class="nav-list" aria-label="เมนูหลัก">
-        <button class="nav-item active" data-view="dashboard" data-permission="dashboard.view"><i data-lucide="layout-dashboard"></i><span>แดชบอร์ด</span></button>
-        <button class="nav-item" data-view="documents" data-permission="document.view"><i data-lucide="file-plus-2"></i><span>เอกสาร</span></button>
-        <button class="nav-item" data-view="repairs" data-permission="document.view"><i data-lucide="wrench"></i><span>งานรับซ่อม</span></button>
-        <button class="nav-item" data-view="customers" data-permission="customer.view"><i data-lucide="users"></i><span>รายชื่อลูกค้า</span></button>
-        <button class="nav-item" data-view="products" data-permission="product.view"><i data-lucide="package"></i><span>สินค้า / บริการ</span></button>
-        <button class="nav-item" data-view="reports" data-permission="report.view"><i data-lucide="chart-no-axes-combined"></i><span>รายงานการเงิน</span></button>
-        <button class="nav-item" data-view="audit" data-permission="audit.view"><i data-lucide="history"></i><span>Audit Log</span></button>
-        <button class="nav-item admin-only" data-view="settings" data-permission="settings.view"><i data-lucide="settings"></i><span>ตั้งค่าระบบ</span></button>
+        <button class="nav-item active" data-view="dashboard" data-permission="dashboard.view" title="แดชบอร์ด"><i data-lucide="layout-dashboard"></i><span>แดชบอร์ด</span></button>
+        <button class="nav-item" data-view="documents" data-permission="document.view" title="เอกสาร"><i data-lucide="file-plus-2"></i><span>เอกสาร</span></button>
+        <button class="nav-item" data-view="repairs" data-permission="document.view" title="งานรับซ่อม"><i data-lucide="wrench"></i><span>งานรับซ่อม</span><em id="nav-repair-badge" class="nav-badge hidden">0</em></button>
+        <button class="nav-item" data-view="warranty" data-permission="document.view" title="เช็คประกัน & S/N"><i data-lucide="shield-check"></i><span>เช็คประกัน & S/N</span></button>
+        <button class="nav-item" data-view="customers" data-permission="customer.view" title="รายชื่อลูกค้า"><i data-lucide="users"></i><span>รายชื่อลูกค้า</span></button>
+        <button class="nav-item" data-view="products" data-permission="product.view" title="สินค้า / บริการ"><i data-lucide="package"></i><span>สินค้า / บริการ</span></button>
+        <button class="nav-item" data-view="reports" data-permission="report.view" title="รายงานการเงิน"><i data-lucide="chart-no-axes-combined"></i><span>รายงานการเงิน</span></button>
+        <button class="nav-item" data-view="audit" data-permission="audit.view" title="Audit Log"><i data-lucide="history"></i><span>Audit Log</span></button>
+        <button class="nav-item admin-only" data-view="settings" data-permission="settings.view" title="ตั้งค่าระบบ"><i data-lucide="settings"></i><span>ตั้งค่าระบบ</span></button>
       </nav>
 
       <div class="sidebar-bottom">
@@ -79,6 +83,11 @@
           </div>
         </div>
         <div class="topbar-actions">
+          <button id="global-search-trigger" class="quick-search-trigger" type="button" title="ค้นหาด่วน เอกสาร งานซ่อม ลูกค้า หรือ S/N (Ctrl+K)">
+            <i data-lucide="search"></i>
+            <span class="quick-search-label">ค้นหาด่วน / S/N...</span>
+            <kbd>Ctrl K</kbd>
+          </button>
           <div class="circuit-menu-wrap" data-circuit-menu-wrap>
             <button
               class="icon-button circuit-quick-button"
@@ -131,6 +140,44 @@
           <article class="stat-card"><span class="stat-icon info"><i data-lucide="receipt-text"></i></span><div><small>ภาษีหัก ณ ที่จ่ายจริงสะสมปีนี้</small><strong id="stat-withholding">฿0.00</strong><span>ข้อมูลเพื่อการตรวจสอบ</span></div></article>
           <article class="stat-card"><span class="stat-icon danger"><i data-lucide="banknote"></i></span><div><small>ค่าธรรมเนียมโอนสะสม</small><strong id="stat-fee">฿0.00</strong><span>จากใบเสร็จรับเงิน</span></div></article>
         </div>
+
+        <section id="dashboard-repair-strip" class="panel repair-summary-strip">
+          <div class="repair-strip-header">
+            <div class="repair-strip-title">
+              <span class="repair-strip-icon"><i data-lucide="wrench"></i></span>
+              <div>
+                <h2>ภาพรวมงานรับซ่อมหน้าร้าน</h2>
+                <p>คลิกที่สถานะเพื่อเปิดรายการงานซ่อมที่เกี่ยวข้องทันที</p>
+              </div>
+            </div>
+            <div class="repair-strip-actions">
+              <button type="button" class="btn btn-secondary btn-small" data-view="warranty"><i data-lucide="shield-check"></i> เช็คประกัน S/N</button>
+              <button type="button" class="btn btn-primary btn-small" id="dashboard-new-repair"><i data-lucide="plus"></i> รับเครื่องซ่อม</button>
+            </div>
+          </div>
+          <div class="repair-summary-grid">
+            <button type="button" class="repair-pill-card tone-pending" data-repair-jump="PENDING">
+              <span class="repair-pill-dot"></span>
+              <div class="repair-pill-meta"><small>รอดำเนินการ</small><strong id="dash-repair-pending">0</strong></div>
+              <i data-lucide="clock-3"></i>
+            </button>
+            <button type="button" class="repair-pill-card tone-progress" data-repair-jump="IN_PROGRESS">
+              <span class="repair-pill-dot"></span>
+              <div class="repair-pill-meta"><small>กำลังซ่อม</small><strong id="dash-repair-progress">0</strong></div>
+              <i data-lucide="wrench"></i>
+            </button>
+            <button type="button" class="repair-pill-card tone-sentout" data-repair-jump="SENT_OUT">
+              <span class="repair-pill-dot"></span>
+              <div class="repair-pill-meta"><small>ส่งศูนย์เฉพาะทาง</small><strong id="dash-repair-sentout">0</strong></div>
+              <i data-lucide="send"></i>
+            </button>
+            <button type="button" class="repair-pill-card tone-done" data-repair-jump="DONE">
+              <span class="repair-pill-dot"></span>
+              <div class="repair-pill-meta"><small>ซ่อมเสร็จรอรับ</small><strong id="dash-repair-done">0</strong></div>
+              <i data-lucide="circle-check-big"></i>
+            </button>
+          </div>
+        </section>
         <section class="workflow-launcher panel">
           <div class="panel-header"><div><h2><i data-lucide="route"></i> เริ่มงานแบบรวดเร็ว</h2><p>เลือกสิ่งที่ต้องการทำ ระบบจะเปิดแบบฟอร์มที่เหมาะสมให้ทันที</p></div></div>
           <div class="workflow-action-grid">
@@ -251,6 +298,72 @@
                 <tr><td colspan="9" class="table-empty">กำลังโหลดข้อมูลงานรับซ่อม...</td></tr>
               </tbody>
             </table>
+          </div>
+        </article>
+      </section>
+
+      <section id="view-warranty" class="view">
+        <article class="panel warranty-hero-panel">
+          <div class="warranty-hero-head">
+            <div>
+              <h2><i data-lucide="shield-check"></i> ตรวจสอบประกันสินค้า & ประวัติเครื่อง (S/N Lookup)</h2>
+              <p>พิมพ์หรือสแกนหมายเลข Serial Number (S/N), ชื่อรุ่นอุปกรณ์, ชื่อลูกค้า หรือเบอร์โทร เพื่อเช็ควันหมดประกันและประวัติการซ่อมย้อนหลัง</p>
+            </div>
+          </div>
+          <form id="warranty-search-form" class="warranty-search-bar">
+            <div class="warranty-input-wrap">
+              <i data-lucide="scan-barcode"></i>
+              <input id="warranty-search-input" type="search" placeholder="กรอกหรือสแกน S/N, เลขเอกสาร, รุ่นอุปกรณ์, ชื่อลูกค้า หรือเบอร์โทร..." autocomplete="off">
+            </div>
+            <button type="submit" class="btn btn-primary"><i data-lucide="search"></i> ตรวจสอบ</button>
+            <button type="button" id="warranty-search-clear" class="btn btn-secondary"><i data-lucide="rotate-ccw"></i> ล้าง</button>
+          </form>
+        </article>
+
+        <div class="stats-grid warranty-stats-grid">
+          <article class="stat-card"><span class="stat-icon info"><i data-lucide="package-search"></i></span><div><small>รายการที่มี S/N / ประกัน</small><strong id="warranty-stat-total">0</strong><span id="warranty-stat-mode">รายการล่าสุดในระบบ</span></div></article>
+          <article class="stat-card"><span class="stat-icon success"><i data-lucide="shield-check"></i></span><div><small>ยังอยู่ในประกัน</small><strong id="warranty-stat-active">0</strong><span>รวมรับประกันตลอดชีพ</span></div></article>
+          <article class="stat-card"><span class="stat-icon warning"><i data-lucide="alarm-clock"></i></span><div><small>ใกล้หมดประกัน (≤ 30 วัน)</small><strong id="warranty-stat-expiring">0</strong><span>ควรแจ้งเตือนลูกค้า</span></div></article>
+          <article class="stat-card"><span class="stat-icon danger"><i data-lucide="wrench"></i></span><div><small>ประวัติงานรับซ่อม</small><strong id="warranty-stat-repairs">0</strong><span>ที่ตรงกับคำค้นหา</span></div></article>
+        </div>
+
+        <article class="panel" style="margin-top: 18px;">
+          <div class="panel-header">
+            <div>
+              <h2><i data-lucide="file-badge"></i> รายการขาย/บริการ และสถานะการรับประกัน</h2>
+              <p id="warranty-items-count">0 รายการ</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Serial Number (S/N)</th>
+                  <th>สินค้า / บริการ</th>
+                  <th>ลูกค้า</th>
+                  <th>เลขที่เอกสาร</th>
+                  <th>วันที่ออกเอกสาร</th>
+                  <th>ระยะประกัน</th>
+                  <th>สถานะประกัน</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="warranty-items-table">
+                <tr><td colspan="8" class="table-empty">กำลังโหลดข้อมูล...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+        <article class="panel" style="margin-top: 18px;">
+          <div class="panel-header">
+            <div>
+              <h2><i data-lucide="history"></i> ประวัติงานรับซ่อม & ส่งต่อศูนย์เฉพาะทาง</h2>
+              <p id="warranty-repairs-count">0 รายการ</p>
+            </div>
+          </div>
+          <div id="warranty-repairs-timeline" class="warranty-timeline">
+            <div class="empty-state"><i data-lucide="wrench"></i><strong>ยังไม่มีประวัติงานซ่อมที่ตรงกับคำค้นหา</strong></div>
           </div>
         </article>
       </section>
@@ -1029,6 +1142,32 @@
           <button class="btn btn-primary" type="submit"><i data-lucide="save"></i> บันทึกใบรับซ่อม</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Global Quick Search Modal (Ctrl+K) -->
+  <div id="global-search-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="global-search-label">
+    <div class="modal-backdrop" data-close-global-search></div>
+    <div class="modal-card quick-search-modal">
+      <div class="quick-search-input-bar">
+        <i data-lucide="search"></i>
+        <input id="global-search-input" type="search" aria-labelledby="global-search-label" placeholder="ค้นหาด่วน: เลขเอกสาร, เลขใบซ่อม, S/N, ชื่อลูกค้า, เบอร์โทร..." autocomplete="off">
+        <span id="global-search-label" class="hidden">ค้นหาด่วนทั่วระบบ</span>
+        <kbd>ESC</kbd>
+        <button class="icon-button" type="button" data-close-global-search aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+      <div id="global-search-results" class="quick-search-results">
+        <div class="quick-search-empty">
+          <i data-lucide="sparkles"></i>
+          <strong>พิมพ์คำค้นหาเพื่อกระโดดไปยังข้อมูลได้ทันที</strong>
+          <span>รองรับเลขที่เอกสาร (เช่น QT, IN, RC), ใบรับซ่อม (RP), หมายเลข S/N, ชื่อลูกค้า หรือเบอร์โทร</span>
+        </div>
+      </div>
+      <div class="quick-search-footer">
+        <span><kbd>↑</kbd> <kbd>↓</kbd> เลือกรายการ</span>
+        <span><kbd>Enter</kbd> เปิดดู</span>
+        <span><kbd>Esc</kbd> ปิดหน้าต่าง</span>
+      </div>
     </div>
   </div>
 

@@ -24,7 +24,7 @@ router.get('/', authorize('dashboard.view'), asyncHandler(async (req, res) => {
     res.set('X-Cache', 'MISS');
     const rangeStartSql = `date_trunc('month', CURRENT_DATE) - (($1::integer - 1) * INTERVAL '1 month')`;
 
-    const [stats, recent, overdue, revenueTrend, aging, topCustomers, topServices, activity] = await Promise.all([
+    const [stats, recent, overdue, revenueTrend, aging, topCustomers, topServices, activity, repairSummary] = await Promise.all([
         pool.query(`
             SELECT
               COALESCE(SUM(net_total) FILTER (WHERE document_type='RC' AND document_date >= date_trunc('month', CURRENT_DATE)),0) AS monthly_income,
@@ -170,7 +170,18 @@ router.get('/', authorize('dashboard.view'), asyncHandler(async (req, res) => {
               FROM period_docs d WHERE document_type='QT'
             )
             SELECT r.receipt_count,r.average_receipt,q.quotation_count,q.converted_quotation_count
-            FROM receipt_stats r CROSS JOIN quotation_stats q`, [months])
+            FROM receipt_stats r CROSS JOIN quotation_stats q`, [months]),
+        pool.query(`
+            SELECT
+              COUNT(*) FILTER (WHERE status = 'PENDING')::int AS pending,
+              COUNT(*) FILTER (WHERE status = 'IN_PROGRESS')::int AS in_progress,
+              COUNT(*) FILTER (WHERE status = 'SENT_OUT')::int AS sent_out,
+              COUNT(*) FILTER (WHERE status = 'DONE')::int AS done,
+              COUNT(*) FILTER (WHERE status IN ('PENDING','IN_PROGRESS','SENT_OUT','DONE'))::int AS active_total
+            FROM repair_tickets
+        `).catch(() => ({
+            rows: [{ pending: 0, in_progress: 0, sent_out: 0, done: 0, active_total: 0 }]
+        }))
     ]);
 
     const trendRows = revenueTrend.rows;
@@ -189,6 +200,7 @@ router.get('/', authorize('dashboard.view'), asyncHandler(async (req, res) => {
         stats: stats.rows[0],
         recent: recent.rows,
         overdue: overdue.rows,
+        repairs_summary: repairSummary.rows[0] || { pending: 0, in_progress: 0, sent_out: 0, done: 0, active_total: 0 },
         analytics: {
             months,
             revenue_trend: trendRows,

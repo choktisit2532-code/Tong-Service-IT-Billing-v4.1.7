@@ -7,6 +7,7 @@ const asyncHandler = require('../utils/async-handler');
 const AppError = require('../utils/app-error');
 const { repairTicketCreateSchema, repairTicketUpdateSchema, paginationSchema } = require('../validators/schemas');
 const { formatPeriod, formatDocumentNumber } = require('../utils/document-number');
+const { clearCache } = require('../utils/cache');
 
 const router = express.Router();
 
@@ -142,6 +143,7 @@ router.post('/', authorize('document.create'), validate(repairTicketCreateSchema
 
         const ticketResult = await client.query(insertQuery, insertParams);
         await client.query('COMMIT');
+        clearCache('dashboard:');
         res.status(201).json({ data: ticketResult.rows[0] });
     } catch (err) {
         await client.query('ROLLBACK');
@@ -221,6 +223,7 @@ router.put('/:id', authorize('document.create'), validate(repairTicketUpdateSche
 
         const result = await client.query(updateQuery, updateParams);
         await client.query('COMMIT');
+        clearCache('dashboard:');
         res.json({ data: result.rows[0] });
     } catch (err) {
         await client.query('ROLLBACK');
@@ -235,6 +238,7 @@ router.delete('/:id', authorize('admin'), asyncHandler(async (req, res) => {
     const { id } = req.params;
     const result = await pool.query('DELETE FROM repair_tickets WHERE id = $1 RETURNING id', [id]);
     if (!result.rows[0]) throw new AppError(404, 'ไม่พบข้อมูลใบรับเครื่องซ่อม', 'NOT_FOUND');
+    clearCache('dashboard:');
     res.json({ success: true, message: 'ลบใบรับซ่อมเรียบร้อย' });
 }));
 
