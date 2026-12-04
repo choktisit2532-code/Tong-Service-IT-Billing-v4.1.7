@@ -7,7 +7,8 @@ const asyncHandler = require('../utils/async-handler');
 const AppError = require('../utils/app-error');
 const { embroideryOrderCreateSchema, embroideryOrderUpdateSchema } = require('../validators/schemas');
 const { formatPeriod, formatDocumentNumber } = require('../utils/document-number');
-const { roundMoney } = require('../utils/money');
+const { money } = require('../utils/money');
+const roundMoney = (val) => money(val).toNumber();
 
 const router = express.Router();
 router.use(authenticate);

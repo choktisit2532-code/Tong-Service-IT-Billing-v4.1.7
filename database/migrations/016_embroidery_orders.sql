@@ -50,4 +50,10 @@ CREATE INDEX IF NOT EXISTS embroidery_items_order_id_idx ON embroidery_items(ord
 CREATE INDEX IF NOT EXISTS embroidery_items_name_idx ON embroidery_items(embroidery_name);
 CREATE INDEX IF NOT EXISTS embroidery_items_thread_idx ON embroidery_items(thread_color);
 
+ALTER TABLE document_counters
+  DROP CONSTRAINT IF EXISTS document_counters_document_type_check;
+ALTER TABLE document_counters
+  ADD CONSTRAINT document_counters_document_type_check
+  CHECK (document_type IN ('QT', 'IN', 'BN', 'RC', 'DO', 'RP', 'EM'));
+
 COMMIT;
