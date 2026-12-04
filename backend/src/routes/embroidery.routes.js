@@ -8,7 +8,15 @@ const AppError = require('../utils/app-error');
 const { embroideryOrderCreateSchema, embroideryOrderUpdateSchema } = require('../validators/schemas');
 const { formatPeriod, formatDocumentNumber } = require('../utils/document-number');
 const { money } = require('../utils/money');
+const { clearCache } = require('../utils/cache');
 const roundMoney = (val) => money(val).toNumber();
+
+const DEFAULT_EMBROIDERY_PRESETS = [
+    { label: 'ปักชื่อ', price: 40, crest: '', note: '' },
+    { label: 'ชื่อ+ดาว', price: 50, crest: '', note: '' },
+    { label: 'ปักตรา', price: 50, crest: 'ตราโรงเรียน', note: '' },
+    { label: 'เลาะ+ปัก', price: 60, crest: '', note: 'เลาะชื่อเก่า+ปักใหม่' }
+];
 
 const router = express.Router();
 router.use(authenticate);
@@ -63,13 +71,21 @@ function summarizeItems(items = []) {
 
 // GET /api/embroidery/meta - ดึงรายชื่อโรงเรียน, สีไหมที่มีอยู่ และสรุปจำนวนงานแต่ละสถานะ
 router.get('/meta', asyncHandler(async (_req, res) => {
-    const [schoolsResult, threadsResult, summaryResult] = await Promise.all([
+    const [schoolsResult, customerSchoolsResult, threadsResult, summaryResult, settingsResult] = await Promise.all([
         pool.query(`
-            SELECT DISTINCT school_name
+            SELECT DISTINCT TRIM(school_name) AS school_name
             FROM embroidery_orders
             WHERE NULLIF(TRIM(COALESCE(school_name, '')), '') IS NOT NULL
             ORDER BY school_name ASC
             LIMIT 100
+        `),
+        pool.query(`
+            SELECT DISTINCT TRIM(name) AS school_name
+            FROM customers
+            WHERE COALESCE(active, TRUE) = TRUE
+              AND (name ILIKE '%โรงเรียน%' OR name ILIKE '%รร.%' OR name ILIKE '%วิทยาลัย%' OR name ILIKE '%ศูนย์พัฒนาเด็ก%')
+            ORDER BY school_name ASC
+            LIMIT 50
         `),
         pool.query(`
             SELECT DISTINCT thread_color
@@ -88,16 +104,56 @@ router.get('/meta', asyncHandler(async (_req, res) => {
               COUNT(*) FILTER (WHERE status IN ('RECEIVED', 'QUEUED', 'EMBROIDERING', 'DONE'))::int AS active_total,
               COALESCE(SUM(total_quantity) FILTER (WHERE status IN ('RECEIVED', 'QUEUED', 'EMBROIDERING')), 0)::int AS pending_garments
             FROM embroidery_orders
-        `)
+        `),
+        pool.query(`SELECT feature_flags FROM settings WHERE id = 1 LIMIT 1`).catch(() => ({ rows: [] }))
     ]);
 
+    const mergedSchools = Array.from(new Set([
+        ...schoolsResult.rows.map((r) => r.school_name),
+        ...customerSchoolsResult.rows.map((r) => r.school_name)
+    ])).sort((a, b) => a.localeCompare(b, 'th'));
+
+    const flags = settingsResult.rows[0]?.feature_flags || {};
+    const presets = Array.isArray(flags.embroidery_presets) && flags.embroidery_presets.length
+        ? flags.embroidery_presets
+        : DEFAULT_EMBROIDERY_PRESETS;
+
     res.json({
-        schools: schoolsResult.rows.map((r) => r.school_name),
+        schools: mergedSchools,
         thread_colors: threadsResult.rows.map((r) => r.thread_color),
+        presets,
         summary: summaryResult.rows[0] || {
             received: 0, queued: 0, embroidering: 0, done: 0, delivered: 0, active_total: 0, pending_garments: 0
         }
     });
+}));
+
+// PUT /api/embroidery/presets - อัปเดตรายการราคาปักมาตรฐานในระบบ
+router.put('/presets', authorize('document.create'), asyncHandler(async (req, res) => {
+    const raw = Array.isArray(req.body?.presets) ? req.body.presets : [];
+    const cleaned = raw
+        .map((p) => ({
+            label: String(p?.label || '').trim().slice(0, 60),
+            price: roundMoney(Math.max(0, Number(p?.price || 0))),
+            crest: String(p?.crest || '').trim().slice(0, 120),
+            note: String(p?.note || '').trim().slice(0, 200)
+        }))
+        .filter((p) => p.label);
+
+    if (!cleaned.length) {
+        throw new AppError(400, 'กรุณาระบุรายการราคาปักอย่างน้อย 1 รายการ', 'INVALID_PRESETS');
+    }
+
+    await pool.query(
+        `UPDATE settings
+         SET feature_flags = COALESCE(feature_flags, '{}'::jsonb) || jsonb_build_object('embroidery_presets', $1::jsonb),
+             updated_at = NOW()
+         WHERE id = 1`,
+        [JSON.stringify(cleaned)]
+    );
+    clearCache('settings');
+
+    res.json({ data: cleaned, message: 'อัปเดตราคาปักมาตรฐานเรียบร้อยแล้ว' });
 }));
 
 // GET /api/embroidery - รายการออร์เดอร์งานปัก (รองรับจัดกลุ่มหน้าจักรตามโรงเรียน/สีไหม)

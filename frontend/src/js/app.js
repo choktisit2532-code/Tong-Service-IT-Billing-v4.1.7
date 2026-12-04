@@ -4396,10 +4396,13 @@ async function loadEmbroideryMeta() {
       schoolFilter.value = prev;
     }
 
-    const schoolDatalist = $('#embroidery-school-datalist');
-    if (schoolDatalist) {
-      schoolDatalist.innerHTML = (res.schools || []).map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
-    }
+    state.embroiderySchools = Array.isArray(res.schools) ? res.schools : [];
+    state.embroideryPresets = Array.isArray(res.presets) && res.presets.length ? res.presets : [
+      { label: 'ปักชื่อ', price: 40, crest: '', note: '' },
+      { label: 'ชื่อ+ดาว', price: 50, crest: '', note: '' },
+      { label: 'ปักตรา', price: 50, crest: 'ตราโรงเรียน', note: '' },
+      { label: 'เลาะ+ปัก', price: 60, crest: '', note: 'เลาะชื่อเก่า+ปักใหม่' }
+    ];
 
     const threadFilter = $('#embroidery-thread-filter');
     if (threadFilter) {
@@ -4517,20 +4520,103 @@ async function loadEmbroideryOrders() {
   }
 }
 
+function parseLevelMarks(text) {
+  const raw = String(text || '').trim();
+  if (!raw) return { hasStar: false, starQty: '', hasStripe: false, stripeQty: '', grade: '' };
+  let hasStar = false;
+  let starQty = '';
+  let hasStripe = false;
+  let stripeQty = '';
+  const leftover = [];
+
+  raw.split(/\s*·\s*/).forEach((part) => {
+    const p = part.trim();
+    if (!p) return;
+    const starMatch = p.match(/^ดาว\s*(\d+)\s*(?:ดวง)?$/i);
+    const stripeMatch = p.match(/^ขีด\s*(\d+)\s*(?:ขีด)?$/i);
+    const gradeMatch = p.match(/^ชั้น\s*(.+)$/i);
+    if (starMatch) {
+      hasStar = true;
+      starQty = starMatch[1];
+    } else if (/^ดาว$/i.test(p)) {
+      hasStar = true;
+      starQty = '1';
+    } else if (stripeMatch) {
+      hasStripe = true;
+      stripeQty = stripeMatch[1];
+    } else if (/^ขีด$/i.test(p)) {
+      hasStripe = true;
+      stripeQty = '1';
+    } else if (gradeMatch) {
+      leftover.push(gradeMatch[1].trim());
+    } else {
+      leftover.push(p);
+    }
+  });
+
+  return { hasStar, starQty, hasStripe, stripeQty, grade: leftover.join(' ') };
+}
+
+function serializeLevelMarks(card) {
+  const parts = [];
+  const starChecked = card.querySelector('.emb-f-star-check')?.checked;
+  const starQty = Number(card.querySelector('.emb-f-star-qty')?.value || 0);
+  if (starChecked) {
+    parts.push(`ดาว ${starQty > 0 ? starQty : 1} ดวง`);
+  }
+  const stripeChecked = card.querySelector('.emb-f-stripe-check')?.checked;
+  const stripeQty = Number(card.querySelector('.emb-f-stripe-qty')?.value || 0);
+  if (stripeChecked) {
+    parts.push(`ขีด ${stripeQty > 0 ? stripeQty : 1} ขีด`);
+  }
+  const grade = card.querySelector('.emb-f-grade')?.value.trim();
+  if (grade) {
+    parts.push(`ชั้น ${grade}`);
+  }
+  return parts.length ? parts.join(' · ') : null;
+}
+
+function renderSchoolAutocomplete(query = '') {
+  const dropdown = $('#embroidery-school-dropdown');
+  if (!dropdown) return;
+  const q = String(query || '').trim().toLowerCase();
+  const list = (state.embroiderySchools || []).filter((s) => !q || s.toLowerCase().includes(q)).slice(0, 12);
+  if (!list.length) {
+    dropdown.classList.add('hidden');
+    dropdown.innerHTML = '';
+    return;
+  }
+  dropdown.innerHTML = list.map((s) =>
+    `<button type="button" class="emb-school-option" data-school-pick="${escapeHtml(s)}">🏫 <span>${escapeHtml(s)}</span></button>`
+  ).join('');
+  dropdown.classList.remove('hidden');
+}
+
 function addEmbroideryItemRow(item = {}) {
   const container = $('#embroidery-items-container');
   if (!container) return;
   const idx = container.children.length + 1;
+  const marks = parseLevelMarks(item.level_marks);
   const div = document.createElement('div');
   div.className = 'emb-item-card';
+  const presets = (state.embroideryPresets && state.embroideryPresets.length)
+    ? state.embroideryPresets
+    : [
+        { label: 'ปักชื่อ', price: 40, crest: '', note: '' },
+        { label: 'ชื่อ+ดาว', price: 50, crest: '', note: '' },
+        { label: 'ปักตรา', price: 50, crest: 'ตราโรงเรียน', note: '' },
+        { label: 'เลาะ+ปัก', price: 60, crest: '', note: 'เลาะชื่อเก่า+ปักใหม่' }
+      ];
+  const defaultPrice = item.unit_price !== undefined ? Number(item.unit_price) : Number(presets[0]?.price ?? 40);
+  const presetButtonsHtml = presets.map((p) =>
+    `<button type="button" class="emb-preset-btn" data-emb-preset="${Number(p.price || 0)}" data-emb-crest="${escapeHtml(p.crest || '')}" data-emb-note="${escapeHtml(p.note || '')}">${escapeHtml(p.label)} ${Number(p.price || 0)}฿</button>`
+  ).join('');
+
   div.innerHTML = `
     <div class="emb-item-head">
       <span class="emb-item-title">รายการเสื้อ #${idx}</span>
       <div class="emb-price-presets">
-        <button type="button" class="emb-preset-btn" data-emb-preset="40">ปักชื่อ 40฿</button>
-        <button type="button" class="emb-preset-btn" data-emb-preset="50">ชื่อ+ดาว 50฿</button>
-        <button type="button" class="emb-preset-btn" data-emb-preset="50" data-emb-crest="ตราโรงเรียน">ปักตรา 50฿</button>
-        <button type="button" class="emb-preset-btn" data-emb-preset="60" data-emb-note="เลาะชื่อเก่า+ปักใหม่">เลาะ+ปัก 60฿</button>
+        ${presetButtonsHtml}
         <button type="button" class="icon-button action-danger" data-emb-remove-row title="ลบแถว" style="width:30px;height:30px;"><i data-lucide="trash-2"></i></button>
       </div>
     </div>
@@ -4560,29 +4646,42 @@ function addEmbroideryItemRow(item = {}) {
         </select>
       </label>
     </div>
-    <div class="form-grid-4">
+    <div class="form-grid-3">
       <label>ชื่อ-นามสกุลที่ปัก (อกขวา) *
         <input class="emb-f-name" placeholder="เช่น ด.ช.ธนกร ใจดี" value="${escapeHtml(item.embroidery_name || '')}" required>
       </label>
       <label>รหัสประจำตัว / อักษรย่อ
         <input class="emb-f-code" placeholder="เช่น 45123 หรือ ท.บ." value="${escapeHtml(item.student_code || '')}">
       </label>
-      <label>ดาว / ขีด / ระดับชั้น
-        <input class="emb-f-marks" placeholder="เช่น ดาว 2 ดวง, ป.4" value="${escapeHtml(item.level_marks || '')}">
-      </label>
       <label>ตราโรงเรียน / อกซ้าย
         <input class="emb-f-crest" placeholder="เช่น ตรา รร. (ถ้าปัก)" value="${escapeHtml(item.school_crest || '')}">
       </label>
+    </div>
+    <div class="emb-marks-grid">
+      <div class="emb-mark-box">
+        <label class="emb-mark-check"><input type="checkbox" class="emb-f-star-check" ${marks.hasStar ? 'checked' : ''}> ⭐ ดาว</label>
+        <input type="number" class="emb-mark-qty emb-f-star-qty" min="1" step="1" placeholder="จำนวน" value="${escapeHtml(marks.starQty)}" ${marks.hasStar ? '' : 'disabled'}>
+        <small style="color:var(--muted);">ดวง</small>
+      </div>
+      <div class="emb-mark-box">
+        <label class="emb-mark-check"><input type="checkbox" class="emb-f-stripe-check" ${marks.hasStripe ? 'checked' : ''}> ➖ ขีด</label>
+        <input type="number" class="emb-mark-qty emb-f-stripe-qty" min="1" step="1" placeholder="จำนวน" value="${escapeHtml(marks.stripeQty)}" ${marks.hasStripe ? '' : 'disabled'}>
+        <small style="color:var(--muted);">ขีด</small>
+      </div>
+      <div class="emb-mark-grade-box">
+        <span>🎓 ระดับชั้น</span>
+        <input type="text" class="emb-f-grade" placeholder="เช่น ป.4, ม.2, อ.3" value="${escapeHtml(marks.grade)}">
+      </div>
     </div>
     <div class="form-grid-4">
       <label>จำนวน (ตัว) *
         <input class="emb-f-qty" type="number" min="1" step="1" value="${Number(item.quantity || 1)}" required>
       </label>
       <label>ค่าปักต่อตัว (บาท) *
-        <input class="emb-f-price" type="number" min="0" step="0.01" value="${Number(item.unit_price ?? 40)}" required>
+        <input class="emb-f-price" type="number" min="0" step="0.01" value="${defaultPrice}" required>
       </label>
       <label>รวมรายการนี้
-        <input class="emb-f-total" type="number" readonly value="${(Number(item.quantity || 1) * Number(item.unit_price ?? 40)).toFixed(2)}">
+        <input class="emb-f-total" type="number" readonly value="${(Number(item.quantity || 1) * defaultPrice).toFixed(2)}">
       </label>
       <label>หมายเหตุ (เช่น เลาะชื่อเก่า)
         <input class="emb-f-notes" placeholder="หมายเหตุเพิ่มเติม" value="${escapeHtml(item.notes || '')}">
@@ -4693,12 +4792,46 @@ $('#embroidery-duplicate-last')?.addEventListener('click', () => {
     font_style: last.querySelector('.emb-f-font')?.value,
     embroidery_name: last.querySelector('.emb-f-name')?.value,
     student_code: last.querySelector('.emb-f-code')?.value,
-    level_marks: last.querySelector('.emb-f-marks')?.value,
+    level_marks: serializeLevelMarks(last),
     school_crest: last.querySelector('.emb-f-crest')?.value,
     quantity: last.querySelector('.emb-f-qty')?.value,
     unit_price: last.querySelector('.emb-f-price')?.value,
     notes: last.querySelector('.emb-f-notes')?.value
   });
+});
+
+$('#embroidery-items-container')?.addEventListener('change', (e) => {
+  if (e.target.matches('.emb-f-star-check')) {
+    const box = e.target.closest('.emb-mark-box');
+    const qtyInput = box?.querySelector('.emb-f-star-qty');
+    if (qtyInput) {
+      qtyInput.disabled = !e.target.checked;
+      if (e.target.checked && !qtyInput.value) qtyInput.value = '1';
+      if (e.target.checked) qtyInput.focus();
+    }
+  }
+  if (e.target.matches('.emb-f-stripe-check')) {
+    const box = e.target.closest('.emb-mark-box');
+    const qtyInput = box?.querySelector('.emb-f-stripe-qty');
+    if (qtyInput) {
+      qtyInput.disabled = !e.target.checked;
+      if (e.target.checked && !qtyInput.value) qtyInput.value = '1';
+      if (e.target.checked) qtyInput.focus();
+    }
+  }
+});
+
+$('#embroidery-school-name')?.addEventListener('focus', (e) => renderSchoolAutocomplete(e.target.value));
+$('#embroidery-school-name')?.addEventListener('input', (e) => renderSchoolAutocomplete(e.target.value));
+$('#embroidery-school-dropdown')?.addEventListener('mousedown', (e) => {
+  const opt = e.target.closest('[data-school-pick]');
+  if (!opt) return;
+  e.preventDefault();
+  $('#embroidery-school-name').value = opt.dataset.schoolPick;
+  $('#embroidery-school-dropdown').classList.add('hidden');
+});
+$('#embroidery-school-name')?.addEventListener('blur', () => {
+  setTimeout(() => $('#embroidery-school-dropdown')?.classList.add('hidden'), 150);
 });
 
 $('#embroidery-items-container')?.addEventListener('input', (e) => {
@@ -4753,7 +4886,7 @@ $('#embroidery-form')?.addEventListener('submit', async (e) => {
     garment_size: card.querySelector('.emb-f-size')?.value.trim() || null,
     embroidery_name: card.querySelector('.emb-f-name')?.value.trim() || '',
     student_code: card.querySelector('.emb-f-code')?.value.trim() || null,
-    level_marks: card.querySelector('.emb-f-marks')?.value.trim() || null,
+    level_marks: serializeLevelMarks(card),
     school_crest: card.querySelector('.emb-f-crest')?.value.trim() || null,
     thread_color: card.querySelector('.emb-f-thread')?.value.trim() || 'น้ำเงินเข้ม',
     font_style: card.querySelector('.emb-f-font')?.value || 'มาตรฐานกระทรวงฯ',
@@ -4853,3 +4986,87 @@ $('#embroidery-search')?.addEventListener('keydown', (e) => { if (e.key === 'Ent
 $('#embroidery-status-filter')?.addEventListener('change', () => loadEmbroideryOrders());
 $('#embroidery-school-filter')?.addEventListener('change', () => loadEmbroideryOrders());
 $('#embroidery-thread-filter')?.addEventListener('change', () => loadEmbroideryOrders());
+
+// ============================================================================
+// Embroidery Price Presets Modal
+// ============================================================================
+function addEmbroideryPresetRow(p = {}) {
+  const list = $('#embroidery-presets-list');
+  if (!list) return;
+  const div = document.createElement('div');
+  div.className = 'emb-item-card';
+  div.innerHTML = `
+    <div class="form-grid-4" style="align-items:end;">
+      <label>ชื่อแพ็กเกจ (ปุ่มลัด) *
+        <input class="emb-p-label" placeholder="เช่น ปักชื่อ, ชื่อ+ดาว" value="${escapeHtml(p.label || '')}" required>
+      </label>
+      <label>ราคาต่อตัว (บาท) *
+        <input class="emb-p-price" type="number" min="0" step="0.01" value="${Number(p.price ?? 40)}" required>
+      </label>
+      <label>เติมอกซ้ายอัตโนมัติ (ถ้ามี)
+        <input class="emb-p-crest" placeholder="เช่น ตราโรงเรียน" value="${escapeHtml(p.crest || '')}">
+      </label>
+      <div style="display:flex;gap:8px;align-items:end;">
+        <label style="flex:1;">เติมหมายเหตุอัตโนมัติ (ถ้ามี)
+          <input class="emb-p-note" placeholder="เช่น เลาะชื่อเก่า" value="${escapeHtml(p.note || '')}">
+        </label>
+        <button type="button" class="icon-button action-danger" data-emb-p-remove title="ลบรายการ" style="margin-bottom:2px;"><i data-lucide="trash-2"></i></button>
+      </div>
+    </div>`;
+  list.appendChild(div);
+  refreshIcons();
+}
+
+async function openEmbroideryPresetsModal() {
+  await loadEmbroideryMeta();
+  const list = $('#embroidery-presets-list');
+  if (!list) return;
+  list.innerHTML = '';
+  const presets = state.embroideryPresets || [];
+  (presets.length ? presets : [{ label: 'ปักชื่อ', price: 40 }]).forEach((p) => addEmbroideryPresetRow(p));
+  $('#embroidery-presets-modal')?.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+
+function closeEmbroideryPresetsModal() {
+  $('#embroidery-presets-modal')?.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+$('#open-embroidery-presets')?.addEventListener('click', openEmbroideryPresetsModal);
+$$('[data-close-emb-presets]').forEach((el) => el.addEventListener('click', closeEmbroideryPresetsModal));
+$('#emb-preset-add-row')?.addEventListener('click', () => addEmbroideryPresetRow({ label: '', price: 40 }));
+$('#embroidery-presets-list')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-emb-p-remove]');
+  if (!btn) return;
+  if ($$('#embroidery-presets-list .emb-item-card').length <= 1) {
+    showToast('ต้องมีรายการราคาอย่างน้อย 1 รายการ', 'warning');
+    return;
+  }
+  btn.closest('.emb-item-card')?.remove();
+});
+$('#embroidery-presets-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const presets = $$('#embroidery-presets-list .emb-item-card').map((card) => ({
+    label: card.querySelector('.emb-p-label')?.value.trim() || '',
+    price: Number(card.querySelector('.emb-p-price')?.value || 0),
+    crest: card.querySelector('.emb-p-crest')?.value.trim() || '',
+    note: card.querySelector('.emb-p-note')?.value.trim() || ''
+  })).filter((p) => p.label);
+
+  if (!presets.length) {
+    showToast('กรุณาระบุชื่อแพ็กเกจอย่างน้อย 1 รายการ', 'warning');
+    return;
+  }
+  try {
+    const res = await request('/embroidery/presets', {
+      method: 'PUT',
+      body: JSON.stringify({ presets })
+    });
+    state.embroideryPresets = res.data;
+    showToast('อัปเดตราคาปักมาตรฐานเรียบร้อยแล้ว');
+    closeEmbroideryPresetsModal();
+  } catch (err) {
+    showGlobalError(err);
+  }
+});
