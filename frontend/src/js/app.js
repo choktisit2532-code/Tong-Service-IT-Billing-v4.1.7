@@ -4128,7 +4128,7 @@ async function runGlobalSearch(rawQuery) {
             <button type="button" class="quick-search-item" data-gs-action="customer" data-gs-value="${escapeHtml(c.name)}">
               <div class="quick-search-item-main">
                 <strong>${c.code ? `[${escapeHtml(c.code)}] ` : ''}${escapeHtml(c.name)}</strong>
-                <small>${CUSTOMER_LABELS[c.customer_type] || c.customer_type}${c.phone ? ` · โทร ${escapeHtml(c.phone)}` : ''}</small>
+                <small>${CUSTOMER_TYPE_LABELS[c.customer_type] || c.customer_type}${c.phone ? ` · โทร ${escapeHtml(c.phone)}` : ''}</small>
               </div>
               <div class="quick-search-item-meta"><i data-lucide="arrow-right"></i></div>
             </button>`).join('')}
