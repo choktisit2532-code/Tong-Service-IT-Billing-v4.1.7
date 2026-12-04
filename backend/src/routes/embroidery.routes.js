@@ -11,12 +11,15 @@ const { money } = require('../utils/money');
 const { clearCache } = require('../utils/cache');
 const roundMoney = (val) => money(val).toNumber();
 
-const DEFAULT_EMBROIDERY_PRESETS = [
-    { label: 'ปักชื่อ', price: 40, crest: '', note: '' },
-    { label: 'ชื่อ+ดาว', price: 50, crest: '', note: '' },
-    { label: 'ปักตรา', price: 50, crest: 'ตราโรงเรียน', note: '' },
-    { label: 'เลาะ+ปัก', price: 60, crest: '', note: 'เลาะชื่อเก่า+ปักใหม่' }
-];
+const DEFAULT_EMBROIDERY_RATES = {
+    name_price: 40,
+    abbr_price: 20,
+    code_price: 0,
+    star_price: 10,
+    stripe_price: 10,
+    crest_price: 50,
+    remove_price: 20
+};
 
 const router = express.Router();
 router.use(authenticate);
@@ -54,7 +57,7 @@ function summarizeItems(items = []) {
             garment_type: item.garment_type || 'เสื้อนักเรียน',
             garment_size: item.garment_size || null,
             garment_brand: item.garment_brand || null,
-            embroidery_name: item.embroidery_name,
+            embroidery_name: item.embroidery_name != null ? String(item.embroidery_name).trim() : '',
             student_code: item.student_code || null,
             level_marks: item.level_marks || null,
             school_crest: item.school_crest || null,
@@ -114,46 +117,44 @@ router.get('/meta', asyncHandler(async (_req, res) => {
     ])).sort((a, b) => a.localeCompare(b, 'th'));
 
     const flags = settingsResult.rows[0]?.feature_flags || {};
-    const presets = Array.isArray(flags.embroidery_presets) && flags.embroidery_presets.length
-        ? flags.embroidery_presets
-        : DEFAULT_EMBROIDERY_PRESETS;
+    const rates = {
+        ...DEFAULT_EMBROIDERY_RATES,
+        ...(flags.embroidery_rates && typeof flags.embroidery_rates === 'object' ? flags.embroidery_rates : {})
+    };
 
     res.json({
         schools: mergedSchools,
         thread_colors: threadsResult.rows.map((r) => r.thread_color),
-        presets,
+        rates,
         summary: summaryResult.rows[0] || {
             received: 0, queued: 0, embroidering: 0, done: 0, delivered: 0, active_total: 0, pending_garments: 0
         }
     });
 }));
 
-// PUT /api/embroidery/presets - อัปเดตรายการราคาปักมาตรฐานในระบบ
-router.put('/presets', authorize('document.create'), asyncHandler(async (req, res) => {
-    const raw = Array.isArray(req.body?.presets) ? req.body.presets : [];
-    const cleaned = raw
-        .map((p) => ({
-            label: String(p?.label || '').trim().slice(0, 60),
-            price: roundMoney(Math.max(0, Number(p?.price || 0))),
-            crest: String(p?.crest || '').trim().slice(0, 120),
-            note: String(p?.note || '').trim().slice(0, 200)
-        }))
-        .filter((p) => p.label);
-
-    if (!cleaned.length) {
-        throw new AppError(400, 'กรุณาระบุรายการราคาปักอย่างน้อย 1 รายการ', 'INVALID_PRESETS');
-    }
+// PUT /api/embroidery/rates - อัปเดตเรทราคาปักต่อจุดในระบบ
+router.put('/rates', authorize('document.create'), asyncHandler(async (req, res) => {
+    const b = req.body?.rates || req.body || {};
+    const cleaned = {
+        name_price: roundMoney(Math.max(0, Number(b.name_price ?? DEFAULT_EMBROIDERY_RATES.name_price))),
+        abbr_price: roundMoney(Math.max(0, Number(b.abbr_price ?? DEFAULT_EMBROIDERY_RATES.abbr_price))),
+        code_price: roundMoney(Math.max(0, Number(b.code_price ?? DEFAULT_EMBROIDERY_RATES.code_price))),
+        star_price: roundMoney(Math.max(0, Number(b.star_price ?? DEFAULT_EMBROIDERY_RATES.star_price))),
+        stripe_price: roundMoney(Math.max(0, Number(b.stripe_price ?? DEFAULT_EMBROIDERY_RATES.stripe_price))),
+        crest_price: roundMoney(Math.max(0, Number(b.crest_price ?? DEFAULT_EMBROIDERY_RATES.crest_price))),
+        remove_price: roundMoney(Math.max(0, Number(b.remove_price ?? DEFAULT_EMBROIDERY_RATES.remove_price)))
+    };
 
     await pool.query(
         `UPDATE settings
-         SET feature_flags = COALESCE(feature_flags, '{}'::jsonb) || jsonb_build_object('embroidery_presets', $1::jsonb),
+         SET feature_flags = COALESCE(feature_flags, '{}'::jsonb) || jsonb_build_object('embroidery_rates', $1::jsonb),
              updated_at = NOW()
          WHERE id = 1`,
         [JSON.stringify(cleaned)]
     );
     clearCache('settings');
 
-    res.json({ data: cleaned, message: 'อัปเดตราคาปักมาตรฐานเรียบร้อยแล้ว' });
+    res.json({ data: cleaned, message: 'อัปเดตเรทราคาปักเรียบร้อยแล้ว' });
 }));
 
 // GET /api/embroidery - รายการออร์เดอร์งานปัก (รองรับจัดกลุ่มหน้าจักรตามโรงเรียน/สีไหม)

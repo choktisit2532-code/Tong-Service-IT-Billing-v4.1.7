@@ -657,6 +657,11 @@ async function renderEmbroideryTags(orderId) {
 
   const tagCardsHtml = tags.map((t, tagIdx) => {
     const it = t.item;
+    const headline = (it.embroidery_name && String(it.embroidery_name).trim())
+      || it.student_code
+      || it.level_marks
+      || it.school_crest
+      || 'งานปักเฉพาะจุด';
     return `
       <article class="emb-tag-card">
         <div class="emb-tag-top">
@@ -666,13 +671,13 @@ async function renderEmbroideryTags(orderId) {
           </div>
           <canvas class="emb-tag-qr" data-qr-url="${escapeHtml(qrUrl)}" id="emb-qr-${tagIdx}" width="64" height="64"></canvas>
         </div>
-        <div class="emb-tag-name">${escapeHtml(it.embroidery_name)}</div>
+        <div class="emb-tag-name">${escapeHtml(headline)}</div>
         <div class="emb-tag-specs">
           <div><strong>ชนิด:</strong> ${escapeHtml(it.garment_type)}${it.garment_size ? ` (${escapeHtml(it.garment_size)})` : ''}</div>
           <div><strong>ไหมสี:</strong> <span class="emb-tag-thread">${escapeHtml(it.thread_color)}</span> · <strong>ฟอนต์:</strong> ${escapeHtml(it.font_style || 'มาตรฐาน')}</div>
-          ${it.student_code || it.level_marks ? `<div><strong>รหัส/ชั้น:</strong> ${escapeHtml([it.student_code, it.level_marks].filter(Boolean).join(' · '))}</div>` : ''}
+          ${it.student_code || it.level_marks ? `<div><strong>จุดปักเสริม:</strong> ${escapeHtml([it.student_code, it.level_marks].filter(Boolean).join(' · '))}</div>` : ''}
           ${it.school_crest ? `<div><strong>อกซ้าย:</strong> ${escapeHtml(it.school_crest)}</div>` : ''}
-          ${it.notes ? `<div style="color:#b91c1c;"><strong>หมายเหตุ:</strong> ${escapeHtml(it.notes)}</div>` : ''}
+          ${it.notes ? `<div style="color:#b91c1c;"><strong>งานเพิ่มเติม:</strong> ${escapeHtml(it.notes)}</div>` : ''}
         </div>
         <div class="emb-tag-foot">
           <span>🏫 ${escapeHtml(order.school_name || '-')}</span>
@@ -708,24 +713,29 @@ async function renderEmbroideryReceipt(orderId) {
   const balance = Math.max(0, Number(order.total_amount || 0) - Number(order.deposit_amount || 0));
   const qrUrl = `${location.origin}/app.html?embroidery_id=${order.id}`;
 
-  const rowsHtml = (order.items || []).map((it, i) => `
+  const rowsHtml = (order.items || []).map((it, i) => {
+    const headline = (it.embroidery_name && String(it.embroidery_name).trim())
+      ? `ปักชื่อ: ${it.embroidery_name}`
+      : (it.student_code || it.level_marks || it.school_crest || 'งานปักเฉพาะจุด');
+    return `
     <tr>
       <td style="text-align:center;">${i + 1}</td>
       <td>
-        <strong>${escapeHtml(it.embroidery_name)}</strong>
+        <strong>${escapeHtml(headline)}</strong>
         <div style="font-size:11px;color:#475569;">
           ${escapeHtml(it.garment_type)}${it.garment_size ? ` (${escapeHtml(it.garment_size)})` : ''}
-          ${it.student_code ? ` · รหัส ${escapeHtml(it.student_code)}` : ''}
+          ${it.student_code ? ` · ${escapeHtml(it.student_code)}` : ''}
           ${it.level_marks ? ` · ${escapeHtml(it.level_marks)}` : ''}
           ${it.school_crest ? ` · อกซ้าย: ${escapeHtml(it.school_crest)}` : ''}
-          ${it.notes ? ` · หมายเหตุ: ${escapeHtml(it.notes)}` : ''}
+          ${it.notes ? ` · ${escapeHtml(it.notes)}` : ''}
         </div>
       </td>
       <td style="text-align:center;">${escapeHtml(it.thread_color)}</td>
       <td style="text-align:center;">${it.quantity}</td>
       <td style="text-align:right;">${number(it.unit_price)}</td>
       <td style="text-align:right;"><strong>${number(it.line_total)}</strong></td>
-    </tr>`).join('');
+    </tr>`;
+  }).join('');
 
   root.innerHTML = `
     <section class="a4-sheet" style="padding:14mm 16mm;">

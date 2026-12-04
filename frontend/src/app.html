@@ -1309,25 +1309,44 @@
     </div>
   </div>
 
-  <!-- Modal ตั้งค่าราคาปักมาตรฐาน -->
+  <!-- Modal ตั้งค่าเรทราคาปักต่อจุด -->
   <div id="embroidery-presets-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="embroidery-presets-title">
     <div class="modal-backdrop" data-close-emb-presets></div>
     <div class="modal-card modal-lg">
       <div class="modal-head">
         <div>
-          <h2 id="embroidery-presets-title">ตั้งค่าราคาปักมาตรฐาน</h2>
-          <p class="modal-sub">แก้ไข เพิ่ม หรือลบปุ่มราคาลัดที่แสดงในหน้ารับออร์เดอร์ปักเสื้อ (ราคารายการแรกจะเป็นราคาเริ่มต้นอัตโนมัติ)</p>
+          <h2 id="embroidery-presets-title">ตั้งค่าเรทราคาปักต่อจุด</h2>
+          <p class="modal-sub">กำหนดราคาของแต่ละจุดปัก — เมื่อหน้างานติ๊กหรือกรอกจุดไหน ระบบจะบวกคำนวณราคาต่อตัวให้อัตโนมัติทันที</p>
         </div>
         <button class="icon-button" type="button" data-close-emb-presets aria-label="ปิด"><i data-lucide="x"></i></button>
       </div>
       <form id="embroidery-presets-form" class="stack-form">
-        <div style="display:flex;justify-content:flex-end;">
-          <button type="button" id="emb-preset-add-row" class="btn btn-secondary btn-small"><i data-lucide="plus"></i> เพิ่มแพ็กเกจราคา</button>
+        <div class="form-grid-2">
+          <label>📝 ค่าปักชื่อ - นามสกุล (บาท / ตัว)
+            <input id="rate-name-price" type="number" min="0" step="1" value="40" required>
+          </label>
+          <label>🏫 ค่าปักอักษรย่อโรงเรียน เช่น ท.บ. (บาท / ตัว)
+            <input id="rate-abbr-price" type="number" min="0" step="1" value="20" required>
+          </label>
+          <label>🔢 ค่าปักรหัสประจำตัวนักเรียน (บาท / ตัว · ใส่ 0 หากรวมฟรี)
+            <input id="rate-code-price" type="number" min="0" step="1" value="0" required>
+          </label>
+          <label>🛡️ ค่าปักตราโรงเรียน / สัญลักษณ์อกซ้าย (บาท / จุด)
+            <input id="rate-crest-price" type="number" min="0" step="1" value="50" required>
+          </label>
+          <label>⭐ ค่าปักดาว (บาท / ดวง)
+            <input id="rate-star-price" type="number" min="0" step="1" value="10" required>
+          </label>
+          <label>➖ ค่าปักขีด (บาท / ขีด)
+            <input id="rate-stripe-price" type="number" min="0" step="1" value="10" required>
+          </label>
+          <label>✂️ ค่าเลาะชื่อเก่า / เลาะจุดเดิม (บาท / ตัว)
+            <input id="rate-remove-price" type="number" min="0" step="1" value="20" required>
+          </label>
         </div>
-        <div id="embroidery-presets-list" class="embroidery-items-container"></div>
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-emb-presets>ยกเลิก</button>
-          <button class="btn btn-primary" type="submit"><i data-lucide="save"></i> บันทึกราคาปัก</button>
+          <button class="btn btn-primary" type="submit"><i data-lucide="save"></i> บันทึกเรทราคาปัก</button>
         </div>
       </form>
     </div>
