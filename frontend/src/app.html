@@ -45,6 +45,7 @@
         <button class="nav-item active" data-view="dashboard" data-permission="dashboard.view" title="แดชบอร์ด"><i data-lucide="layout-dashboard"></i><span>แดชบอร์ด</span></button>
         <button class="nav-item" data-view="documents" data-permission="document.view" title="เอกสาร"><i data-lucide="file-plus-2"></i><span>เอกสาร</span></button>
         <button class="nav-item" data-view="repairs" data-permission="document.view" title="งานรับซ่อม"><i data-lucide="wrench"></i><span>งานรับซ่อม</span><em id="nav-repair-badge" class="nav-badge hidden">0</em></button>
+        <button class="nav-item" data-view="embroidery" data-permission="document.view" title="งานปักเสื้อ"><i data-lucide="scissors"></i><span>งานปักเสื้อ</span><em id="nav-embroidery-badge" class="nav-badge hidden">0</em></button>
         <button class="nav-item" data-view="warranty" data-permission="document.view" title="เช็คประกัน & S/N"><i data-lucide="shield-check"></i><span>เช็คประกัน & S/N</span></button>
         <button class="nav-item" data-view="customers" data-permission="customer.view" title="รายชื่อลูกค้า"><i data-lucide="users"></i><span>รายชื่อลูกค้า</span></button>
         <button class="nav-item" data-view="products" data-permission="product.view" title="สินค้า / บริการ"><i data-lucide="package"></i><span>สินค้า / บริการ</span></button>
@@ -296,6 +297,67 @@
               </thead>
               <tbody id="repairs-table">
                 <tr><td colspan="9" class="table-empty">กำลังโหลดข้อมูลงานรับซ่อม...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <section id="view-embroidery" class="view">
+        <div class="stats-grid" style="margin-bottom: 18px;">
+          <article class="stat-card"><span class="stat-icon warning"><i data-lucide="clock-3"></i></span><div><small>รับผ้า / รอคิวปัก</small><strong id="emb-stat-queued">0</strong><span>ออร์เดอร์รอลงจักร</span></div></article>
+          <article class="stat-card"><span class="stat-icon info"><i data-lucide="scissors"></i></span><div><small>กำลังปักหน้าจักร</small><strong id="emb-stat-working">0</strong><span><em id="emb-stat-garments" style="font-style:normal;">0</em> ตัวค้างปักรวม</span></div></article>
+          <article class="stat-card"><span class="stat-icon success"><i data-lucide="package-check"></i></span><div><small>ปักเสร็จรอรับ</small><strong id="emb-stat-done">0</strong><span>พร้อมแจ้งลูกค้ามารับ</span></div></article>
+          <article class="stat-card"><span class="stat-icon danger"><i data-lucide="send"></i></span><div><small>ส่งมอบแล้ว</small><strong id="emb-stat-delivered">0</strong><span>ปิดงานเรียบร้อย</span></div></article>
+        </div>
+
+        <div class="section-toolbar" style="flex-wrap: wrap; gap: 10px;">
+          <div class="filter-row" style="flex-wrap: wrap;">
+            <input id="embroidery-search" class="search-input" placeholder="ค้นหา: เลขบิล, ชื่อที่ปัก, โรงเรียน, ผู้ปกครอง, เบอร์โทร, ราวเก็บ...">
+            <select id="embroidery-status-filter">
+              <option value="ACTIVE">งานที่ยังไม่ปิด (Active)</option>
+              <option value="all">ทุกสถานะ</option>
+              <option value="RECEIVED">รับผ้าแล้ว</option>
+              <option value="QUEUED">รอคิวปัก</option>
+              <option value="EMBROIDERING">กำลังปัก</option>
+              <option value="DONE">ปักเสร็จรอรับ</option>
+              <option value="DELIVERED">ส่งมอบแล้ว</option>
+              <option value="CANCELLED">ยกเลิก</option>
+            </select>
+            <select id="embroidery-school-filter" title="จัดกลุ่มตามโรงเรียน (Batching)">
+              <option value="">ทุกโรงเรียน (Batch)</option>
+            </select>
+            <select id="embroidery-thread-filter" title="จัดกลุ่มตามสีไหม (Batching)">
+              <option value="">ทุกสีไหม (Batch)</option>
+            </select>
+            <button id="embroidery-filter-button" class="btn btn-secondary"><i data-lucide="search"></i> ค้นหา</button>
+          </div>
+          <div class="filter-row">
+            <button id="open-embroidery-modal" class="btn btn-primary" data-permission="document.create"><i data-lucide="plus"></i> รับงานปักเสื้อใหม่</button>
+          </div>
+        </div>
+
+        <article class="panel">
+          <div class="panel-header">
+            <div>
+              <h2><i data-lucide="scissors"></i> คิวงานปักเสื้อ & รายการออร์เดอร์</h2>
+              <p id="embroidery-count">0 รายการ</p>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>เลขที่ / วันที่</th>
+                  <th>ลูกค้า / โรงเรียน</th>
+                  <th>รายละเอียดการปัก (ชื่อ · สีไหม · จำนวน)</th>
+                  <th>ตำแหน่งเก็บ / ยอดเงิน</th>
+                  <th>สถานะคิวจักร</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="embroidery-table">
+                <tr><td colspan="6" class="table-empty">กำลังโหลดข้อมูลงานปัก...</td></tr>
               </tbody>
             </table>
           </div>
@@ -1140,6 +1202,105 @@
         <div class="modal-footer">
           <button class="btn btn-secondary" type="button" data-close-repair>ยกเลิก</button>
           <button class="btn btn-primary" type="submit"><i data-lucide="save"></i> บันทึกใบรับซ่อม</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal รับออร์เดอร์งานปักเสื้อ -->
+  <div id="embroidery-modal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="embroidery-modal-title">
+    <div class="modal-backdrop" data-close-embroidery></div>
+    <div class="modal-card modal-lg">
+      <div class="modal-head">
+        <div>
+          <h2 id="embroidery-modal-title">รับงานปักเสื้อนักเรียน</h2>
+          <p class="modal-sub">บันทึกรายละเอียดจุดปัก สีไหม ตำแหน่งเก็บ และพิมพ์ Tag ติดตัวเสื้อ</p>
+        </div>
+        <button class="icon-button" type="button" data-close-embroidery aria-label="ปิด"><i data-lucide="x"></i></button>
+      </div>
+
+      <form id="embroidery-form" class="stack-form">
+        <input type="hidden" id="embroidery-edit-id">
+        <div class="form-grid-3">
+          <label>ลูกค้า / ผู้ปกครอง *
+            <select id="embroidery-customer-id" required></select>
+          </label>
+          <label>โรงเรียน (สำหรับจัดกลุ่มคิวจักร)
+            <input id="embroidery-school-name" list="embroidery-school-datalist" placeholder="เช่น รร.อนุบาลกระบี่, อบต....">
+            <datalist id="embroidery-school-datalist"></datalist>
+          </label>
+          <label>ตำแหน่งจัดเก็บเมื่อปักเสร็จ
+            <input id="embroidery-storage-location" placeholder="เช่น ราว A-01, ตะกร้า B-05">
+          </label>
+        </div>
+
+        <div class="form-grid-3">
+          <label>วันที่รับผ้า *
+            <input id="embroidery-order-date" type="date" required>
+          </label>
+          <label>วันนัดรับ
+            <input id="embroidery-due-date" type="date">
+          </label>
+          <label>สถานะงาน
+            <select id="embroidery-status">
+              <option value="RECEIVED">รับผ้าแล้ว</option>
+              <option value="QUEUED">รอคิวปัก</option>
+              <option value="EMBROIDERING">กำลังปัก</option>
+              <option value="DONE">ปักเสร็จแล้ว (รอรับ)</option>
+              <option value="DELIVERED">ส่งมอบแล้ว</option>
+              <option value="CANCELLED">ยกเลิก</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="embroidery-items-head">
+          <div>
+            <strong>รายการเสื้อและจุดปัก (<span id="embroidery-total-qty-label">0</span> ตัว)</strong>
+            <small>1 แถวต่อ 1 รูปแบบ/ชื่อปัก หากมีเสื้อหลายตัวที่ปักเหมือนกันให้ระบุจำนวนตัวได้</small>
+          </div>
+          <div class="embroidery-items-head-actions">
+            <button type="button" id="embroidery-duplicate-last" class="btn btn-secondary btn-small"><i data-lucide="copy"></i> คัดลอกแถวล่าสุด</button>
+            <button type="button" id="embroidery-add-item" class="btn btn-primary btn-small"><i data-lucide="plus"></i> เพิ่มรายการเสื้อ</button>
+          </div>
+        </div>
+
+        <div id="embroidery-items-container" class="embroidery-items-container"></div>
+
+        <div class="embroidery-payment-summary">
+          <div class="form-grid-4">
+            <label>ยอดรวมทั้งหมด (บาท)
+              <input id="embroidery-total-amount" type="number" readonly value="0.00">
+            </label>
+            <label>มัดจำ / ชำระแล้ว (บาท)
+              <input id="embroidery-deposit-amount" type="number" min="0" step="0.01" value="0">
+            </label>
+            <label>ช่องทางรับเงิน
+              <select id="embroidery-payment-method">
+                <option value="CASH">เงินสด</option>
+                <option value="PROMPTPAY">PromptPay QR</option>
+                <option value="TRANSFER">โอนเข้าบัญชี</option>
+                <option value="OTHER">อื่นๆ</option>
+              </select>
+            </label>
+            <label>คงเหลือชำระวันรับ (บาท)
+              <input id="embroidery-balance-amount" type="number" readonly value="0.00">
+            </label>
+          </div>
+          <div class="embroidery-pay-quick">
+            <button type="button" class="btn btn-ghost btn-small" id="embroidery-pay-full">รับชำระเต็มจำนวน</button>
+            <button type="button" class="btn btn-ghost btn-small" id="embroidery-pay-half">มัดจำ 50%</button>
+          </div>
+        </div>
+
+        <label>หมายเหตุออร์เดอร์ (เช่น นัดรับด่วน, แพ็กแยกถุง)
+          <textarea id="embroidery-remarks" rows="2" placeholder="ระบุรายละเอียดเพิ่มเติม (ถ้ามี)"></textarea>
+        </label>
+
+        <div id="embroidery-form-error" class="alert alert-danger hidden"></div>
+
+        <div class="modal-footer">
+          <button class="btn btn-secondary" type="button" data-close-embroidery>ยกเลิก</button>
+          <button class="btn btn-primary" type="submit"><i data-lucide="save"></i> บันทึกออร์เดอร์ปักเสื้อ</button>
         </div>
       </form>
     </div>

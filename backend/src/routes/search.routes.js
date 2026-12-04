@@ -15,6 +15,7 @@ router.get('/', asyncHandler(async (req, res) => {
             query: '',
             documents: [],
             repairs: [],
+            embroidery: [],
             customers: [],
             serials: []
         });
@@ -22,7 +23,7 @@ router.get('/', asyncHandler(async (req, res) => {
 
     const like = `%${raw}%`;
 
-    const [docsResult, repairsResult, customersResult, serialsResult] = await Promise.all([
+    const [docsResult, repairsResult, embroideryResult, customersResult, serialsResult] = await Promise.all([
         pool.query(
             `SELECT d.id, d.document_number, d.document_type, d.document_date, d.grand_total, d.status,
                     c.name AS customer_name, c.phone AS customer_phone
@@ -59,6 +60,30 @@ router.get('/', asyncHandler(async (req, res) => {
                 OR c.name ILIKE $1
                 OR COALESCE(c.phone, '') ILIKE $1
              ORDER BY r.id DESC
+             LIMIT 6`,
+            [like]
+        ).catch(() => ({ rows: [] })),
+        pool.query(
+            `SELECT o.id, o.order_number, o.order_date, o.school_name, o.storage_location,
+                    o.status, o.total_quantity, o.total_amount,
+                    c.name AS customer_name, c.phone AS customer_phone,
+                    (SELECT string_agg(ei.embroidery_name, ', ' ORDER BY ei.sort_order)
+                     FROM embroidery_items ei WHERE ei.order_id = o.id) AS embroidery_names
+             FROM embroidery_orders o
+             JOIN customers c ON c.id = o.customer_id
+             WHERE o.order_number ILIKE $1
+                OR COALESCE(o.school_name, '') ILIKE $1
+                OR COALESCE(o.storage_location, '') ILIKE $1
+                OR c.name ILIKE $1
+                OR COALESCE(c.phone, '') ILIKE $1
+                OR EXISTS (
+                    SELECT 1 FROM embroidery_items ei
+                    WHERE ei.order_id = o.id AND (
+                        ei.embroidery_name ILIKE $1
+                        OR COALESCE(ei.student_code, '') ILIKE $1
+                    )
+                )
+             ORDER BY o.id DESC
              LIMIT 6`,
             [like]
         ).catch(() => ({ rows: [] })),
@@ -107,6 +132,7 @@ router.get('/', asyncHandler(async (req, res) => {
         query: raw,
         documents: docsResult.rows,
         repairs: repairsResult.rows,
+        embroidery: embroideryResult.rows,
         customers: customersResult.rows,
         serials
     });

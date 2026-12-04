@@ -622,10 +622,191 @@ async function renderRepairTicket(repairId) {
   root.innerHTML = html;
 }
 
+async function renderEmbroideryTags(orderId) {
+  if (excelButton) excelButton.classList.add('hidden');
+  if (editDocButton) editDocButton.classList.add('hidden');
+  const [{ data: order }, { data: settings }] = await Promise.all([
+    request(`/embroidery/${orderId}`),
+    request('/settings')
+  ]);
+
+  document.title = `ป้ายติดเสื้อ ${order.order_number} | งานปักเสื้อ`;
+  const shopName = settings?.shop_name_th || settings?.shop_name_en || 'ต้อง เซอร์วิส ไอที';
+  const qrUrl = `${location.origin}/app.html?embroidery_id=${order.id}`;
+
+  const toolbar = document.querySelector('.print-toolbar');
+  if (toolbar && !document.getElementById('emb-tag-mode-select')) {
+    const label = document.createElement('label');
+    label.innerHTML = 'ขนาดกระดาษ <select id="emb-tag-mode-select"><option value="a4">A4 แบ่งช่อง (ตัดกลัดเสื้อ)</option><option value="thermal">สติกเกอร์ความร้อน (80mm / Label)</option></select>';
+    toolbar.insertBefore(label, toolbar.querySelector('#print-button'));
+    label.querySelector('select').addEventListener('change', (e) => {
+      document.body.dataset.embTagMode = e.target.value;
+    });
+  }
+  document.body.dataset.embTagMode = 'a4';
+
+  const tags = [];
+  (order.items || []).forEach((item, idx) => {
+    const qty = Math.max(1, Number(item.quantity || 1));
+    for (let piece = 1; piece <= qty; piece++) {
+      tags.push({ item, itemIndex: idx + 1, piece, qty });
+    }
+  });
+
+  if (pageCount) pageCount.textContent = `ป้ายติดเสื้อทั้งหมด ${tags.length} ดวง (${order.order_number})`;
+
+  const tagCardsHtml = tags.map((t, tagIdx) => {
+    const it = t.item;
+    return `
+      <article class="emb-tag-card">
+        <div class="emb-tag-top">
+          <div>
+            <div class="emb-tag-shop">${escapeHtml(shopName)}</div>
+            <div class="emb-tag-order">${escapeHtml(order.order_number)} <span class="emb-tag-piece">(${t.piece}/${t.qty})</span></div>
+          </div>
+          <canvas class="emb-tag-qr" data-qr-url="${escapeHtml(qrUrl)}" id="emb-qr-${tagIdx}" width="64" height="64"></canvas>
+        </div>
+        <div class="emb-tag-name">${escapeHtml(it.embroidery_name)}</div>
+        <div class="emb-tag-specs">
+          <div><strong>ชนิด:</strong> ${escapeHtml(it.garment_type)}${it.garment_size ? ` (${escapeHtml(it.garment_size)})` : ''}</div>
+          <div><strong>ไหมสี:</strong> <span class="emb-tag-thread">${escapeHtml(it.thread_color)}</span> · <strong>ฟอนต์:</strong> ${escapeHtml(it.font_style || 'มาตรฐาน')}</div>
+          ${it.student_code || it.level_marks ? `<div><strong>รหัส/ชั้น:</strong> ${escapeHtml([it.student_code, it.level_marks].filter(Boolean).join(' · '))}</div>` : ''}
+          ${it.school_crest ? `<div><strong>อกซ้าย:</strong> ${escapeHtml(it.school_crest)}</div>` : ''}
+          ${it.notes ? `<div style="color:#b91c1c;"><strong>หมายเหตุ:</strong> ${escapeHtml(it.notes)}</div>` : ''}
+        </div>
+        <div class="emb-tag-foot">
+          <span>🏫 ${escapeHtml(order.school_name || '-')}</span>
+          <span>👤 ${escapeHtml(order.customer_name || '-')} ${order.customer_phone ? `(${escapeHtml(order.customer_phone)})` : ''}</span>
+          ${order.storage_location ? `<strong>📦 ${escapeHtml(order.storage_location)}</strong>` : ''}
+        </div>
+      </article>`;
+  }).join('');
+
+  root.innerHTML = `<section class="a4-sheet emb-tag-sheet"><div class="emb-tag-grid">${tagCardsHtml}</div></section>`;
+
+  if (window.QRious) {
+    document.querySelectorAll('.emb-tag-qr').forEach((canvas) => {
+      new window.QRious({ element: canvas, value: canvas.dataset.qrUrl, size: 64, level: 'M' });
+    });
+  }
+}
+
+async function renderEmbroideryReceipt(orderId) {
+  if (excelButton) excelButton.classList.add('hidden');
+  if (editDocButton) editDocButton.classList.add('hidden');
+  const [{ data: order }, { data: settings }] = await Promise.all([
+    request(`/embroidery/${orderId}`),
+    request('/settings')
+  ]);
+
+  document.title = `${order.order_number} | ใบรับงานปักเสื้อนักเรียน`;
+  if (pageCount) pageCount.textContent = `1 หน้า A4 · ${order.order_number}`;
+
+  const shopName = settings?.shop_name_th || 'ร้าน ต้อง เซอร์วิส ไอที';
+  const shopAddress = settings?.shop_address || '';
+  const shopPhone = settings?.shop_phone || '';
+  const balance = Math.max(0, Number(order.total_amount || 0) - Number(order.deposit_amount || 0));
+  const qrUrl = `${location.origin}/app.html?embroidery_id=${order.id}`;
+
+  const rowsHtml = (order.items || []).map((it, i) => `
+    <tr>
+      <td style="text-align:center;">${i + 1}</td>
+      <td>
+        <strong>${escapeHtml(it.embroidery_name)}</strong>
+        <div style="font-size:11px;color:#475569;">
+          ${escapeHtml(it.garment_type)}${it.garment_size ? ` (${escapeHtml(it.garment_size)})` : ''}
+          ${it.student_code ? ` · รหัส ${escapeHtml(it.student_code)}` : ''}
+          ${it.level_marks ? ` · ${escapeHtml(it.level_marks)}` : ''}
+          ${it.school_crest ? ` · อกซ้าย: ${escapeHtml(it.school_crest)}` : ''}
+          ${it.notes ? ` · หมายเหตุ: ${escapeHtml(it.notes)}` : ''}
+        </div>
+      </td>
+      <td style="text-align:center;">${escapeHtml(it.thread_color)}</td>
+      <td style="text-align:center;">${it.quantity}</td>
+      <td style="text-align:right;">${number(it.unit_price)}</td>
+      <td style="text-align:right;"><strong>${number(it.line_total)}</strong></td>
+    </tr>`).join('');
+
+  root.innerHTML = `
+    <section class="a4-sheet" style="padding:14mm 16mm;">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+        <div>
+          <h1 style="margin:0;font-size:20px;color:#0f172a;">${escapeHtml(shopName)}</h1>
+          <div style="font-size:12px;color:#475569;">${escapeHtml(shopAddress)} ${shopPhone ? `· โทร ${escapeHtml(shopPhone)}` : ''}</div>
+          <div style="margin-top:6px;display:inline-block;padding:3px 10px;background:#e0f2fe;color:#0369a1;border-radius:6px;font-weight:700;font-size:13px;">ใบรับผ้า & รายการปักเสื้อนักเรียน</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <div style="text-align:right;font-size:12.5px;">
+            <div><strong>เลขที่:</strong> <span style="font-family:monospace;font-size:15px;font-weight:700;">${escapeHtml(order.order_number)}</span></div>
+            <div><strong>วันที่รับผ้า:</strong> ${dateThai(order.order_date)}</div>
+            ${order.due_date ? `<div><strong>วันนัดรับ:</strong> ${dateThai(order.due_date)}</div>` : ''}
+          </div>
+          <canvas id="emb-receipt-qr" width="68" height="68"></canvas>
+        </div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;padding:10px 12px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;">
+        <div>
+          <div><strong>ลูกค้า/ผู้ปกครอง:</strong> ${escapeHtml(order.customer_name || '-')}</div>
+          <div><strong>เบอร์โทร:</strong> ${escapeHtml(order.customer_phone || '-')}</div>
+        </div>
+        <div>
+          <div><strong>โรงเรียน:</strong> ${escapeHtml(order.school_name || '-')}</div>
+          <div><strong>ตำแหน่งจัดเก็บ:</strong> ${escapeHtml(order.storage_location || 'รอจัดเก็บ')}</div>
+        </div>
+      </div>
+
+      <table style="width:100%;border-collapse:collapse;font-size:12.5px;margin-bottom:14px;">
+        <thead>
+          <tr style="background:#f1f5f9;border-top:1px solid #94a3b8;border-bottom:1px solid #94a3b8;">
+            <th style="padding:7px;width:40px;">#</th>
+            <th style="padding:7px;text-align:left;">ชื่อปักและรายละเอียดเสื้อ</th>
+            <th style="padding:7px;width:90px;">สีไหม</th>
+            <th style="padding:7px;width:60px;">จำนวน</th>
+            <th style="padding:7px;width:80px;text-align:right;">ราคา/ตัว</th>
+            <th style="padding:7px;width:90px;text-align:right;">รวม (บาท)</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:10px;">
+        <div style="flex:1;font-size:11.5px;color:#475569;line-height:1.5;">
+          ${order.remarks ? `<div><strong>หมายเหตุ:</strong> ${escapeHtml(order.remarks)}</div>` : ''}
+          <div>• กรุณานำใบรับผ้านี้มาแสดงทุกครั้งเมื่อติดต่อรับเสื้อ</div>
+          <div>• โปรดตรวจสอบตัวสะกดชื่อ-สกุล สีไหม และจำนวนเสื้อให้ถูกต้องก่อนออกจากร้าน</div>
+        </div>
+        <div style="width:240px;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;font-size:13px;background:#f8fafc;">
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>จำนวนเสื้อรวม</span><strong>${order.total_quantity} ตัว</strong></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>ยอดรวมทั้งหมด</span><strong>฿${number(order.total_amount)}</strong></div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:4px;"><span>มัดจำ / ชำระแล้ว</span><strong>฿${number(order.deposit_amount)}</strong></div>
+          <div style="display:flex;justify-content:space-between;border-top:1px dashed #94a3b8;padding-top:6px;font-size:14.5px;color:${balance > 0 ? '#b91c1c' : '#15803d'};">
+            <strong>คงเหลือชำระวันรับ</strong><strong>฿${number(balance)}</strong>
+          </div>
+        </div>
+      </div>
+    </section>`;
+
+  if (window.QRious) {
+    const qrCanvas = document.getElementById('emb-receipt-qr');
+    if (qrCanvas) new window.QRious({ element: qrCanvas, value: qrUrl, size: 68, level: 'M' });
+  }
+}
+
 async function render() {
   const repairId = new URLSearchParams(location.search).get('repair_id');
   if (repairId) {
     await renderRepairTicket(repairId);
+    return;
+  }
+  const embroideryTagId = new URLSearchParams(location.search).get('embroidery_tag_id');
+  if (embroideryTagId) {
+    await renderEmbroideryTags(embroideryTagId);
+    return;
+  }
+  const embroideryId = new URLSearchParams(location.search).get('embroidery_id');
+  if (embroideryId) {
+    await renderEmbroideryReceipt(embroideryId);
     return;
   }
   if (!id) throw new Error('ไม่พบรหัสเอกสาร');

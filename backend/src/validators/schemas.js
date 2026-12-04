@@ -299,10 +299,46 @@ const repairTicketUpdateSchema = repairTicketCreateSchema.partial().extend({
     status: z.enum(['PENDING', 'SENT_OUT', 'IN_PROGRESS', 'DONE', 'DELIVERED', 'CANCELLED']).optional()
 });
 
+const EMBROIDERY_STATUSES = ['RECEIVED', 'QUEUED', 'EMBROIDERING', 'DONE', 'DELIVERED', 'CANCELLED'];
+
+const embroideryItemSchema = z.object({
+    garment_type: z.string().trim().min(1, 'กรุณาระบุชนิดเสื้อ').max(100).default('เสื้อนักเรียน'),
+    garment_size: optionalText(60),
+    garment_brand: optionalText(80),
+    embroidery_name: z.string().trim().min(1, 'กรุณาระบุชื่อที่ต้องการปัก').max(200),
+    student_code: optionalText(80),
+    level_marks: optionalText(80),
+    school_crest: optionalText(150),
+    thread_color: z.string().trim().min(1, 'กรุณาระบุสีไหม').max(80).default('น้ำเงินเข้ม'),
+    font_style: z.string().trim().max(80).default('มาตรฐานกระทรวงฯ'),
+    notes: optionalText(500),
+    quantity: z.coerce.number().int().min(1, 'จำนวนต้องอย่างน้อย 1 ตัว').max(999).default(1),
+    unit_price: decimalInput.default(0)
+});
+
+const embroideryOrderCreateSchema = z.object({
+    customer_id: z.coerce.number().int().positive('กรุณาเลือกลูกค้า/ผู้ปกครอง'),
+    order_date: dateInput.default(() => new Date().toISOString().slice(0, 10)),
+    due_date: z.union([dateInput, z.literal(''), z.null()]).optional().transform((v) => v || null),
+    school_name: optionalText(200),
+    storage_location: optionalText(120),
+    status: z.enum(EMBROIDERY_STATUSES).default('RECEIVED'),
+    deposit_amount: decimalInput.default(0),
+    payment_method: z.enum(['CASH', 'TRANSFER', 'PROMPTPAY', 'OTHER']).default('CASH'),
+    remarks: optionalText(1000),
+    items: z.array(embroideryItemSchema).min(1, 'กรุณาเพิ่มรายการเสื้ออย่างน้อย 1 รายการ')
+});
+
+const embroideryOrderUpdateSchema = embroideryOrderCreateSchema.partial().extend({
+    status: z.enum(EMBROIDERY_STATUSES).optional(),
+    items: z.array(embroideryItemSchema).min(1, 'กรุณาเพิ่มรายการเสื้ออย่างน้อย 1 รายการ').optional()
+});
+
 module.exports = {
     loginSchema, idSchema, paginationSchema, masterDataListSchema, customerSchema, productSchema,
     documentCreateSchema, documentUpdateSchema, documentMetadataSchema, documentListSchema, documentStatusSchema,
     documentReasonSchema, sourceQuerySchema, monthSchema, settingsSchema, userCreateSchema,
     passwordSchema, userPasswordResetSchema, passwordResetRequestSchema, passwordResetConfirmSchema,
-    repairTicketCreateSchema, repairTicketUpdateSchema
+    repairTicketCreateSchema, repairTicketUpdateSchema,
+    embroideryItemSchema, embroideryOrderCreateSchema, embroideryOrderUpdateSchema
 };

@@ -313,3 +313,103 @@ body.print-monochrome .warning-row td { color: #000; }
   .a4-sheet { padding: 6mm 8mm; overflow: visible; }
   .print-watermark { position: fixed; }
 }
+
+/* ===== Embroidery Garment Tag (A4 & Thermal Label) ===== */
+.emb-tag-sheet {
+  padding: 8mm !important;
+}
+.emb-tag-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6mm;
+}
+.emb-tag-card {
+  border: 1.5px dashed #334155;
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: #ffffff;
+  color: #0f172a;
+  display: grid;
+  gap: 6px;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+.emb-tag-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 5px;
+}
+.emb-tag-shop {
+  font-size: 11px;
+  color: #475569;
+  font-weight: 600;
+}
+.emb-tag-order {
+  font-family: monospace;
+  font-size: 15px;
+  font-weight: 800;
+  color: #0f172a;
+}
+.emb-tag-piece {
+  font-size: 12px;
+  color: #0369a1;
+}
+.emb-tag-name {
+  font-size: 19px;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #0f172a;
+  padding: 4px 6px;
+  background: #f1f5f9;
+  border-radius: 6px;
+  text-align: center;
+}
+.emb-tag-specs {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: #1e293b;
+}
+.emb-tag-thread {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-weight: 700;
+}
+.emb-tag-foot {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 5px;
+  font-size: 11px;
+  color: #475569;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+body[data-emb-tag-mode="thermal"] .emb-tag-sheet {
+  width: 80mm !important;
+  min-height: auto !important;
+  padding: 3mm !important;
+  margin: 0 auto;
+}
+body[data-emb-tag-mode="thermal"] .emb-tag-grid {
+  grid-template-columns: 1fr;
+  gap: 4mm;
+}
+body[data-emb-tag-mode="thermal"] .emb-tag-card {
+  border-style: solid;
+  border-width: 1px;
+  page-break-after: always;
+}
+@media print {
+  body[data-emb-tag-mode="thermal"] .emb-tag-sheet {
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 2mm !important;
+  }
+}

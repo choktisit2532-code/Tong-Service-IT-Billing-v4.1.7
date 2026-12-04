@@ -395,6 +395,7 @@ const viewMeta = {
   dashboard: ['แดชบอร์ดควบคุม', 'ภาพรวมรายได้ เอกสาร และงานค้าง', 'layout-dashboard'],
   documents: ['คลังเอกสาร', 'จัดการใบเสนอราคา ใบแจ้งหนี้ ใบวางบิล ใบเสร็จ และใบส่งของ / ใบส่งมอบงาน', 'file-plus-2'],
   repairs: ['งานรับซ่อม', 'บันทึกใบรับเครื่องซ่อม ติดตามสถานะ และหนังสือสัญญาความยินยอมส่งซ่อมต่อศูนย์เฉพาะทาง', 'wrench'],
+  embroidery: ['งานปักเสื้อนักเรียน', 'รับออร์เดอร์ปักชื่อ-ตราโรงเรียน จัดคิวจักร พิมพ์สติกเกอร์ Tag และแจ้งเตือนลูกค้า', 'scissors'],
   warranty: ['เช็คประกัน & S/N', 'ค้นหาวันหมดประกันและประวัติการซ่อมจากหมายเลข Serial Number (S/N)', 'shield-check'],
   customers: ['รายชื่อลูกค้า', 'ข้อมูลลูกค้าและกฎการหัก ณ ที่จ่าย', 'users'],
   products: ['สินค้าและบริการ', 'คลังรายการมาตรฐาน ค่าแรง อะไหล่ และค่าใช้จ่าย', 'package'],
@@ -404,7 +405,7 @@ const viewMeta = {
 };
 
 async function switchView(name) {
-  const requiredPermission = { dashboard:'dashboard.view', documents:'document.view', repairs:'document.view', warranty:'document.view', customers:'customer.view', products:'product.view', reports:'report.view', audit:'audit.view', settings:'settings.view' }[name];
+  const requiredPermission = { dashboard:'dashboard.view', documents:'document.view', repairs:'document.view', embroidery:'document.view', warranty:'document.view', customers:'customer.view', products:'product.view', reports:'report.view', audit:'audit.view', settings:'settings.view' }[name];
   if (requiredPermission && !hasPermission(requiredPermission)) {
     showToast('คุณไม่มีสิทธิ์เปิดหน้านี้', 'warning');
     return;
@@ -428,6 +429,7 @@ async function switchView(name) {
     if (name === 'dashboard') checkAttachExpiryForDashboard();
     if (name === 'documents') await loadDocuments();
     if (name === 'repairs') await loadRepairs();
+    if (name === 'embroidery') await loadEmbroideryOrders();
     if (name === 'warranty') await loadWarrantyLookup();
     if (name === 'customers') await loadCustomers();
     if (name === 'products') await loadProducts();
@@ -480,6 +482,7 @@ async function loadInitialData() {
   ensureProductDatalist();
   const savedView = localStorage.getItem('tong_billing_current_view');
   const allowedViews = Object.keys(viewMeta);
+  loadEmbroideryMeta();
   await switchView(allowedViews.includes(savedView) ? savedView : 'dashboard');
 }
 
@@ -3310,6 +3313,7 @@ document.addEventListener('keydown', (event) => {
   const reasonOpen = !$('#reason-modal')?.classList.contains('hidden');
   const auditOpen = !$('#audit-modal')?.classList.contains('hidden');
   const documentOpen = !$('#document-modal')?.classList.contains('hidden');
+  const embroideryOpen = !$('#embroidery-modal')?.classList.contains('hidden');
 
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
@@ -3320,6 +3324,7 @@ document.addEventListener('keydown', (event) => {
 
   if (event.key === 'Escape') {
     if (globalSearchOpen) closeGlobalSearch();
+    else if (embroideryOpen) closeEmbroideryModal();
     else if (reasonOpen) closeReasonModal(null);
     else if (auditOpen) closeAuditModal();
     else if (documentOpen) closeDocumentModal();
@@ -3344,8 +3349,12 @@ refreshIcons();
 loadInitialData().then(() => {
   const urlParams = new URLSearchParams(window.location.search);
   const editId = urlParams.get('edit');
+  const embroideryIdParam = urlParams.get('embroidery_id');
   if (editId) {
     openDocumentModal(Number(editId)).catch(showGlobalError);
+    window.history.replaceState({}, document.title, window.location.pathname);
+  } else if (embroideryIdParam) {
+    switchView('embroidery').then(() => openEmbroideryModal(Number(embroideryIdParam))).catch(showGlobalError);
     window.history.replaceState({}, document.title, window.location.pathname);
   }
 }).catch((error) => {
@@ -4120,6 +4129,26 @@ async function runGlobalSearch(rawQuery) {
         </div>`);
     }
 
+    if (res.embroidery?.length) {
+      groups.push(`
+        <div class="quick-search-group">
+          <div class="quick-search-group-title"><i data-lucide="scissors"></i> งานปักเสื้อนักเรียน (${res.embroidery.length})</div>
+          ${res.embroidery.map((o) => {
+            const st = EMBROIDERY_STATUS_LABELS[o.status] || { label: o.status, cls: '' };
+            return `
+              <button type="button" class="quick-search-item" data-gs-action="embroidery" data-gs-value="${o.id}">
+                <div class="quick-search-item-main">
+                  <strong>${escapeHtml(o.order_number)} · ${escapeHtml(o.customer_name)}${o.school_name ? ` (${escapeHtml(o.school_name)})` : ''}</strong>
+                  <small>${escapeHtml(o.embroidery_names || '-')} · ${o.total_quantity} ตัว${o.storage_location ? ` · เก็บที่: ${escapeHtml(o.storage_location)}` : ''}</small>
+                </div>
+                <div class="quick-search-item-meta">
+                  <span class="badge ${st.cls || ''}" style="${st.style || ''}">${escapeHtml(st.label)}</span>
+                </div>
+              </button>`;
+          }).join('')}
+        </div>`);
+    }
+
     if (res.customers?.length) {
       groups.push(`
         <div class="quick-search-group">
@@ -4186,6 +4215,9 @@ $('#global-search-results')?.addEventListener('click', async (event) => {
   } else if (action === 'repair') {
     await switchView('repairs');
     openRepairModal(Number(value));
+  } else if (action === 'embroidery') {
+    await switchView('embroidery');
+    openEmbroideryModal(Number(value));
   } else if (action === 'warranty') {
     if ($('#warranty-search-input')) $('#warranty-search-input').value = value || '';
     await switchView('warranty');
@@ -4309,3 +4341,515 @@ $('#warranty-repairs-timeline')?.addEventListener('click', async (event) => {
   await switchView('repairs');
   openRepairModal(repairId);
 });
+
+// ============================================================================
+// Embroidery Module (งานปักเสื้อนักเรียน)
+// ============================================================================
+const EMBROIDERY_STATUS_LABELS = {
+  RECEIVED: { label: 'รับผ้าแล้ว', cls: 'badge-warning', style: 'background:#fef3c7;color:#92400e;border:1px solid #fde68a;' },
+  QUEUED: { label: 'รอคิวปัก', cls: 'badge-info', style: 'background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;' },
+  EMBROIDERING: { label: 'กำลังปัก', cls: 'badge-info', style: 'background:#f3e8ff;color:#6b21a8;border:1px solid #d8b4fe;' },
+  DONE: { label: 'ปักเสร็จรอรับ', cls: 'badge-success', style: 'background:#dcfce7;color:#15803d;border:1px solid #bbf7d0;' },
+  DELIVERED: { label: 'ส่งมอบแล้ว', cls: '', style: 'background:#e0e7ff;color:#3730a3;border:1px solid #c7d2fe;' },
+  CANCELLED: { label: 'ยกเลิก', cls: 'badge-danger' }
+};
+
+const THREAD_COLOR_MAP = {
+  'น้ำเงินเข้ม': '#1d4ed8',
+  'น้ำเงิน': '#2563eb',
+  'แดง': '#dc2626',
+  'กรมท่า': '#1e293b',
+  'ขาว': '#f8fafc',
+  'ดำ': '#111827',
+  'เหลือง': '#eab308',
+  'เขียว': '#16a34a',
+  'ส้ม': '#ea580c',
+  'ชมพู': '#ec4899',
+  'ม่วง': '#7e22ce',
+  'ทอง': '#ca8a04'
+};
+
+function updateSidebarEmbroideryBadge(count) {
+  const badge = $('#nav-embroidery-badge');
+  if (!badge) return;
+  const num = Number(count || 0);
+  badge.textContent = num > 99 ? '99+' : String(num);
+  badge.classList.toggle('hidden', num <= 0);
+}
+
+async function loadEmbroideryMeta() {
+  try {
+    const res = await request('/embroidery/meta', { cache: 'no-store' });
+    const summary = res.summary || {};
+    if ($('#emb-stat-queued')) $('#emb-stat-queued').textContent = (summary.received || 0) + (summary.queued || 0);
+    if ($('#emb-stat-working')) $('#emb-stat-working').textContent = summary.embroidering || 0;
+    if ($('#emb-stat-garments')) $('#emb-stat-garments').textContent = summary.pending_garments || 0;
+    if ($('#emb-stat-done')) $('#emb-stat-done').textContent = summary.done || 0;
+    if ($('#emb-stat-delivered')) $('#emb-stat-delivered').textContent = summary.delivered || 0;
+    updateSidebarEmbroideryBadge(summary.active_total || 0);
+
+    const schoolFilter = $('#embroidery-school-filter');
+    if (schoolFilter) {
+      const prev = schoolFilter.value;
+      schoolFilter.innerHTML = '<option value="">ทุกโรงเรียน (Batch)</option>' +
+        (res.schools || []).map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s)}</option>`).join('');
+      schoolFilter.value = prev;
+    }
+
+    const schoolDatalist = $('#embroidery-school-datalist');
+    if (schoolDatalist) {
+      schoolDatalist.innerHTML = (res.schools || []).map((s) => `<option value="${escapeHtml(s)}"></option>`).join('');
+    }
+
+    const threadFilter = $('#embroidery-thread-filter');
+    if (threadFilter) {
+      const prev = threadFilter.value;
+      threadFilter.innerHTML = '<option value="">ทุกสีไหม (Batch)</option>' +
+        (res.thread_colors || []).map((t) => `<option value="${escapeHtml(t)}">${escapeHtml(t)}</option>`).join('');
+      threadFilter.value = prev;
+    }
+  } catch { /* ignore meta error */ }
+}
+
+async function populateEmbroideryCustomerSelect(selectedId = null) {
+  if (!state.customers || !state.customers.length) {
+    try {
+      const res = await request('/customers?limit=200&page=1&status=active');
+      state.customers = res.data || [];
+    } catch { state.customers = []; }
+  }
+  const sel = $('#embroidery-customer-id');
+  if (!sel) return;
+  sel.innerHTML = '<option value="">-- เลือกลูกค้า / ผู้ปกครอง --</option>' + (state.customers || []).map((c) => {
+    const isSel = selectedId && String(c.id) === String(selectedId) ? 'selected' : '';
+    const code = c.code ? `[${c.code}] ` : '';
+    return `<option value="${c.id}" ${isSel}>${code}${escapeHtml(c.name)} (${escapeHtml(c.phone || '-')})</option>`;
+  }).join('');
+}
+
+function buildEmbroideryLineMessage(order) {
+  const shopName = state.settings?.shop_name_th || state.settings?.shop_name_en || 'ทางร้าน';
+  const itemsText = (order.items || []).map((it) => `• ${it.embroidery_name} (${it.garment_type} x${it.quantity})`).join('\n');
+  const balance = Math.max(0, Number(order.total_amount || 0) - Number(order.deposit_amount || 0));
+  const locText = order.storage_location ? `\n📦 จุดเก็บ: ${order.storage_location}` : '';
+  const balText = balance > 0 ? `\n💰 ยอดคงเหลือชำระวันรับ: ${money(balance)}` : '\n✅ ชำระครบเรียบร้อยแล้ว';
+  return `สวัสดีครับ/ค่ะ คุณ${order.customer_name || ''}\nแจ้งอัปเดตงานปักเสื้อจาก ${shopName}\n🧾 เลขที่: ${order.order_number}${order.school_name ? ` (${order.school_name})` : ''}\n\nรายการปัก:\n${itemsText}\n\n✨ สถานะ: ${EMBROIDERY_STATUS_LABELS[order.status]?.label || order.status}${locText}${balText}\nสามารถติดต่อรับเสื้อได้ที่ร้านเลยนะครับ/คะ ขอบคุณครับ`;
+}
+
+async function loadEmbroideryOrders() {
+  const table = $('#embroidery-table');
+  if (!table) return;
+  table.innerHTML = tableLoading(6, 'กำลังโหลดคิวงานปักเสื้อ...', 4);
+
+  await loadEmbroideryMeta();
+
+  const search = $('#embroidery-search')?.value || '';
+  const status = $('#embroidery-status-filter')?.value || 'ACTIVE';
+  const school = $('#embroidery-school-filter')?.value || '';
+  const thread = $('#embroidery-thread-filter')?.value || '';
+
+  try {
+    const qs = new URLSearchParams({ search, status, school, thread_color: thread, limit: 100 });
+    const res = await request(`/embroidery?${qs.toString()}`, { cache: 'no-store' });
+    const rows = res.data || [];
+    if ($('#embroidery-count')) $('#embroidery-count').textContent = `${res.pagination?.total || rows.length} รายการ`;
+
+    if (!rows.length) {
+      table.innerHTML = tableEmpty(6, 'scissors', 'ยังไม่มีออร์เดอร์งานปักในเงื่อนไขนี้', 'กดปุ่ม "+ รับงานปักเสื้อใหม่" เพื่อเริ่มบันทึกออร์เดอร์และพิมพ์ Tag ติดเสื้อ');
+      refreshIcons();
+      return;
+    }
+
+    table.innerHTML = rows.map((o) => {
+      const items = Array.isArray(o.items) ? o.items : [];
+      const itemsHtml = items.map((it) => {
+        const dotColor = THREAD_COLOR_MAP[it.thread_color] || '#3b82f6';
+        return `<div class="emb-item-preview-line">
+          <span class="emb-thread-dot" style="background:${dotColor};" title="ไหมสี${escapeHtml(it.thread_color)}"></span>
+          <strong>${escapeHtml(it.embroidery_name)}</strong>
+          <small style="color:var(--muted);">(${escapeHtml(it.garment_type)}${it.garment_size ? ` ${escapeHtml(it.garment_size)}` : ''} · สี${escapeHtml(it.thread_color)} · x${it.quantity})</small>
+        </div>`;
+      }).join('');
+      const balance = Math.max(0, Number(o.total_amount || 0) - Number(o.deposit_amount || 0));
+      const statusOptions = Object.entries(EMBROIDERY_STATUS_LABELS).map(([k, v]) =>
+        `<option value="${k}" ${o.status === k ? 'selected' : ''}>${v.label}</option>`
+      ).join('');
+
+      return `
+        <tr>
+          <td>
+            <strong>${escapeHtml(o.order_number)}</strong>
+            <div style="font-size:12px;color:var(--muted);">รับ: ${dateThai(o.order_date)}</div>
+            ${o.due_date ? `<div style="font-size:11.5px;color:var(--primary);">นัดรับ: ${dateThai(o.due_date)}</div>` : ''}
+          </td>
+          <td>
+            <strong>${escapeHtml(o.customer_name)}</strong>
+            ${o.customer_phone ? `<div style="font-size:12px;color:var(--muted);">โทร ${escapeHtml(o.customer_phone)}</div>` : ''}
+            ${o.school_name ? `<div style="font-size:12px;color:var(--primary);font-weight:600;margin-top:2px;">🏫 ${escapeHtml(o.school_name)}</div>` : ''}
+          </td>
+          <td>${itemsHtml || '-'}</td>
+          <td>
+            ${o.storage_location ? `<div class="emb-loc-pill"><i data-lucide="map-pin" style="width:12px;height:12px;"></i> ${escapeHtml(o.storage_location)}</div>` : '<span style="font-size:12px;color:var(--muted);">ยังไม่ระบุจุดเก็บ</span>'}
+            <div style="margin-top:4px;font-size:13px;">รวม <strong>${money(o.total_amount)}</strong> (${o.total_quantity} ตัว)</div>
+            <div style="font-size:11.5px;color:${balance > 0 ? '#d97706' : '#10b981'};">
+              ${balance > 0 ? `ค้างชำระ ${money(balance)}` : 'ชำระครบแล้ว'}
+            </div>
+          </td>
+          <td>
+            <select class="emb-status-select" data-emb-status-id="${o.id}" style="padding:6px 8px;border-radius:8px;font-size:12.5px;font-weight:600;">
+              ${statusOptions}
+            </select>
+          </td>
+          <td class="actions-cell">
+            <button class="icon-button action-success" type="button" data-emb-line="${o.id}" title="คัดลอกข้อความแจ้งลูกค้าส่ง LINE"><i data-lucide="message-circle"></i></button>
+            <a class="icon-button" href="./print.html?embroidery_tag_id=${o.id}" target="_blank" rel="noopener" title="พิมพ์สติกเกอร์ Tag ติดเสื้อ (QR)"><i data-lucide="tag"></i></a>
+            <a class="icon-button action-print" href="./print.html?embroidery_id=${o.id}" target="_blank" rel="noopener" title="พิมพ์ใบรับผ้า/ใบแจ้งยอด"><i data-lucide="printer"></i></a>
+            <button class="icon-button action-edit" type="button" data-emb-edit="${o.id}" title="ดู/แก้ไข"><i data-lucide="pencil"></i></button>
+            ${state.user?.role === 'admin' ? `<button class="icon-button action-danger" type="button" data-emb-del="${o.id}" title="ลบออร์เดอร์"><i data-lucide="trash-2"></i></button>` : ''}
+          </td>
+        </tr>`;
+    }).join('');
+
+    table.dataset.loadedRows = JSON.stringify(rows);
+    refreshIcons();
+  } catch (err) {
+    table.innerHTML = `<tr><td colspan="6" class="table-empty">${escapeHtml(err.message || 'โหลดข้อมูลไม่สำเร็จ')}</td></tr>`;
+  }
+}
+
+function addEmbroideryItemRow(item = {}) {
+  const container = $('#embroidery-items-container');
+  if (!container) return;
+  const idx = container.children.length + 1;
+  const div = document.createElement('div');
+  div.className = 'emb-item-card';
+  div.innerHTML = `
+    <div class="emb-item-head">
+      <span class="emb-item-title">รายการเสื้อ #${idx}</span>
+      <div class="emb-price-presets">
+        <button type="button" class="emb-preset-btn" data-emb-preset="40">ปักชื่อ 40฿</button>
+        <button type="button" class="emb-preset-btn" data-emb-preset="50">ชื่อ+ดาว 50฿</button>
+        <button type="button" class="emb-preset-btn" data-emb-preset="50" data-emb-crest="ตราโรงเรียน">ปักตรา 50฿</button>
+        <button type="button" class="emb-preset-btn" data-emb-preset="60" data-emb-note="เลาะชื่อเก่า+ปักใหม่">เลาะ+ปัก 60฿</button>
+        <button type="button" class="icon-button action-danger" data-emb-remove-row title="ลบแถว" style="width:30px;height:30px;"><i data-lucide="trash-2"></i></button>
+      </div>
+    </div>
+    <div class="form-grid-4">
+      <label>ชนิดเสื้อ *
+        <select class="emb-f-type">
+          <option value="เสื้อนักเรียนชาย">เสื้อนักเรียนชาย</option>
+          <option value="เสื้อนักเรียนหญิง">เสื้อนักเรียนหญิง</option>
+          <option value="เสื้อพละ">เสื้อพละ</option>
+          <option value="กางเกง/กระโปรง">กางเกง/กระโปรง</option>
+          <option value="เสื้อลูกเสือ/เนตรนารี">เสื้อลูกเสือ/เนตรนารี</option>
+          <option value="อื่นๆ">อื่นๆ</option>
+        </select>
+      </label>
+      <label>ไซส์ / ยี่ห้อ (ช่วยแยกเสื้อ)
+        <input class="emb-f-size" placeholder="เช่น เบอร์ 36 / ตราสมอ" value="${escapeHtml(item.garment_size || '')}">
+      </label>
+      <label>สีไหมปัก *
+        <input class="emb-f-thread" list="emb-thread-datalist" placeholder="น้ำเงินเข้ม, แดง..." value="${escapeHtml(item.thread_color || 'น้ำเงินเข้ม')}" required>
+      </label>
+      <label>ฟอนต์
+        <select class="emb-f-font">
+          <option value="มาตรฐานกระทรวงฯ">มาตรฐานกระทรวงฯ</option>
+          <option value="ฟอนต์เฉพาะโรงเรียน">ฟอนต์เฉพาะโรงเรียน</option>
+          <option value="ฟอนต์ไทยตัวเหลี่ยม">ฟอนต์ไทยตัวเหลี่ยม</option>
+          <option value="ภาษาอังกฤษ">ภาษาอังกฤษ</option>
+        </select>
+      </label>
+    </div>
+    <div class="form-grid-4">
+      <label>ชื่อ-นามสกุลที่ปัก (อกขวา) *
+        <input class="emb-f-name" placeholder="เช่น ด.ช.ธนกร ใจดี" value="${escapeHtml(item.embroidery_name || '')}" required>
+      </label>
+      <label>รหัสประจำตัว / อักษรย่อ
+        <input class="emb-f-code" placeholder="เช่น 45123 หรือ ท.บ." value="${escapeHtml(item.student_code || '')}">
+      </label>
+      <label>ดาว / ขีด / ระดับชั้น
+        <input class="emb-f-marks" placeholder="เช่น ดาว 2 ดวง, ป.4" value="${escapeHtml(item.level_marks || '')}">
+      </label>
+      <label>ตราโรงเรียน / อกซ้าย
+        <input class="emb-f-crest" placeholder="เช่น ตรา รร. (ถ้าปัก)" value="${escapeHtml(item.school_crest || '')}">
+      </label>
+    </div>
+    <div class="form-grid-4">
+      <label>จำนวน (ตัว) *
+        <input class="emb-f-qty" type="number" min="1" step="1" value="${Number(item.quantity || 1)}" required>
+      </label>
+      <label>ค่าปักต่อตัว (บาท) *
+        <input class="emb-f-price" type="number" min="0" step="0.01" value="${Number(item.unit_price ?? 40)}" required>
+      </label>
+      <label>รวมรายการนี้
+        <input class="emb-f-total" type="number" readonly value="${(Number(item.quantity || 1) * Number(item.unit_price ?? 40)).toFixed(2)}">
+      </label>
+      <label>หมายเหตุ (เช่น เลาะชื่อเก่า)
+        <input class="emb-f-notes" placeholder="หมายเหตุเพิ่มเติม" value="${escapeHtml(item.notes || '')}">
+      </label>
+    </div>
+  `;
+
+  if (item.garment_type) div.querySelector('.emb-f-type').value = item.garment_type;
+  if (item.font_style) div.querySelector('.emb-f-font').value = item.font_style;
+
+  container.appendChild(div);
+  refreshIcons();
+  recalcEmbroideryTotals();
+}
+
+function recalcEmbroideryTotals() {
+  const rows = $$('#embroidery-items-container .emb-item-card');
+  let totalQty = 0;
+  let totalAmt = 0;
+  rows.forEach((row, idx) => {
+    const title = row.querySelector('.emb-item-title');
+    if (title) title.textContent = `รายการเสื้อ #${idx + 1}`;
+    const qty = Math.max(1, Number.parseInt(row.querySelector('.emb-f-qty')?.value || 1, 10) || 1);
+    const price = Math.max(0, Number(row.querySelector('.emb-f-price')?.value || 0) || 0);
+    const lineTotal = qty * price;
+    const totalEl = row.querySelector('.emb-f-total');
+    if (totalEl) totalEl.value = lineTotal.toFixed(2);
+    totalQty += qty;
+    totalAmt += lineTotal;
+  });
+  if ($('#embroidery-total-qty-label')) $('#embroidery-total-qty-label').textContent = totalQty;
+  if ($('#embroidery-total-amount')) $('#embroidery-total-amount').value = totalAmt.toFixed(2);
+  const deposit = Math.max(0, Number($('#embroidery-deposit-amount')?.value || 0) || 0);
+  const balance = Math.max(0, totalAmt - deposit);
+  if ($('#embroidery-balance-amount')) $('#embroidery-balance-amount').value = balance.toFixed(2);
+}
+
+async function openEmbroideryModal(editId = null) {
+  const modal = $('#embroidery-modal');
+  if (!modal) return;
+  $('#embroidery-form-error')?.classList.add('hidden');
+  $('#embroidery-edit-id').value = editId || '';
+  $('#embroidery-items-container').innerHTML = '';
+
+  if (!document.getElementById('emb-thread-datalist')) {
+    const dl = document.createElement('datalist');
+    dl.id = 'emb-thread-datalist';
+    dl.innerHTML = ['น้ำเงินเข้ม', 'แดง', 'กรมท่า', 'ขาว', 'ดำ', 'เหลือง', 'เขียว', 'ทอง']
+      .map((c) => `<option value="${c}"></option>`).join('');
+    document.body.appendChild(dl);
+  }
+
+  if (editId) {
+    $('#embroidery-modal-title').textContent = 'แก้ไขออร์เดอร์งานปักเสื้อ';
+    try {
+      const res = await request(`/embroidery/${editId}`, { cache: 'no-store' });
+      const o = res.data;
+      await populateEmbroideryCustomerSelect(o.customer_id);
+      $('#embroidery-school-name').value = o.school_name || '';
+      $('#embroidery-storage-location').value = o.storage_location || '';
+      $('#embroidery-order-date').value = o.order_date ? String(o.order_date).slice(0, 10) : today();
+      $('#embroidery-due-date').value = o.due_date ? String(o.due_date).slice(0, 10) : '';
+      $('#embroidery-status').value = o.status || 'RECEIVED';
+      $('#embroidery-deposit-amount').value = Number(o.deposit_amount || 0);
+      $('#embroidery-payment-method').value = o.payment_method || 'CASH';
+      $('#embroidery-remarks').value = o.remarks || '';
+      (o.items && o.items.length ? o.items : [{}]).forEach((it) => addEmbroideryItemRow(it));
+    } catch (err) {
+      showGlobalError(err);
+      return;
+    }
+  } else {
+    $('#embroidery-modal-title').textContent = 'รับงานปักเสื้อนักเรียน';
+    await populateEmbroideryCustomerSelect();
+    $('#embroidery-school-name').value = '';
+    $('#embroidery-storage-location').value = '';
+    $('#embroidery-order-date').value = today();
+    $('#embroidery-due-date').value = '';
+    $('#embroidery-status').value = 'RECEIVED';
+    $('#embroidery-deposit-amount').value = '0';
+    $('#embroidery-payment-method').value = 'CASH';
+    $('#embroidery-remarks').value = '';
+    addEmbroideryItemRow({});
+  }
+
+  recalcEmbroideryTotals();
+  modal.classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+  refreshIcons();
+}
+
+function closeEmbroideryModal() {
+  $('#embroidery-modal')?.classList.add('hidden');
+  document.body.style.overflow = '';
+}
+
+$('#open-embroidery-modal')?.addEventListener('click', () => openEmbroideryModal());
+$$('[data-close-embroidery]').forEach((el) => el.addEventListener('click', closeEmbroideryModal));
+$('#embroidery-add-item')?.addEventListener('click', () => addEmbroideryItemRow({}));
+$('#embroidery-duplicate-last')?.addEventListener('click', () => {
+  const cards = $$('#embroidery-items-container .emb-item-card');
+  if (!cards.length) { addEmbroideryItemRow({}); return; }
+  const last = cards[cards.length - 1];
+  addEmbroideryItemRow({
+    garment_type: last.querySelector('.emb-f-type')?.value,
+    garment_size: last.querySelector('.emb-f-size')?.value,
+    thread_color: last.querySelector('.emb-f-thread')?.value,
+    font_style: last.querySelector('.emb-f-font')?.value,
+    embroidery_name: last.querySelector('.emb-f-name')?.value,
+    student_code: last.querySelector('.emb-f-code')?.value,
+    level_marks: last.querySelector('.emb-f-marks')?.value,
+    school_crest: last.querySelector('.emb-f-crest')?.value,
+    quantity: last.querySelector('.emb-f-qty')?.value,
+    unit_price: last.querySelector('.emb-f-price')?.value,
+    notes: last.querySelector('.emb-f-notes')?.value
+  });
+});
+
+$('#embroidery-items-container')?.addEventListener('input', (e) => {
+  if (e.target.matches('.emb-f-qty, .emb-f-price')) recalcEmbroideryTotals();
+});
+$('#embroidery-deposit-amount')?.addEventListener('input', recalcEmbroideryTotals);
+$('#embroidery-pay-full')?.addEventListener('click', () => {
+  $('#embroidery-deposit-amount').value = $('#embroidery-total-amount').value || 0;
+  recalcEmbroideryTotals();
+});
+$('#embroidery-pay-half')?.addEventListener('click', () => {
+  const total = Number($('#embroidery-total-amount').value || 0);
+  $('#embroidery-deposit-amount').value = (total / 2).toFixed(2);
+  recalcEmbroideryTotals();
+});
+
+$('#embroidery-items-container')?.addEventListener('click', (e) => {
+  const removeBtn = e.target.closest('[data-emb-remove-row]');
+  if (removeBtn) {
+    const cards = $$('#embroidery-items-container .emb-item-card');
+    if (cards.length <= 1) {
+      showToast('ต้องมีรายการเสื้ออย่างน้อย 1 รายการ', 'warning');
+      return;
+    }
+    removeBtn.closest('.emb-item-card')?.remove();
+    recalcEmbroideryTotals();
+    return;
+  }
+  const presetBtn = e.target.closest('[data-emb-preset]');
+  if (presetBtn) {
+    const card = presetBtn.closest('.emb-item-card');
+    if (!card) return;
+    card.querySelector('.emb-f-price').value = presetBtn.dataset.embPreset;
+    if (presetBtn.dataset.embCrest && !card.querySelector('.emb-f-crest').value) {
+      card.querySelector('.emb-f-crest').value = presetBtn.dataset.embCrest;
+    }
+    if (presetBtn.dataset.embNote) {
+      card.querySelector('.emb-f-notes').value = presetBtn.dataset.embNote;
+    }
+    recalcEmbroideryTotals();
+  }
+});
+
+$('#embroidery-form')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errBox = $('#embroidery-form-error');
+  errBox?.classList.add('hidden');
+  const editId = $('#embroidery-edit-id').value;
+
+  const items = $$('#embroidery-items-container .emb-item-card').map((card) => ({
+    garment_type: card.querySelector('.emb-f-type')?.value || 'เสื้อนักเรียน',
+    garment_size: card.querySelector('.emb-f-size')?.value.trim() || null,
+    embroidery_name: card.querySelector('.emb-f-name')?.value.trim() || '',
+    student_code: card.querySelector('.emb-f-code')?.value.trim() || null,
+    level_marks: card.querySelector('.emb-f-marks')?.value.trim() || null,
+    school_crest: card.querySelector('.emb-f-crest')?.value.trim() || null,
+    thread_color: card.querySelector('.emb-f-thread')?.value.trim() || 'น้ำเงินเข้ม',
+    font_style: card.querySelector('.emb-f-font')?.value || 'มาตรฐานกระทรวงฯ',
+    quantity: Number(card.querySelector('.emb-f-qty')?.value || 1),
+    unit_price: Number(card.querySelector('.emb-f-price')?.value || 0),
+    notes: card.querySelector('.emb-f-notes')?.value.trim() || null
+  }));
+
+  const payload = {
+    customer_id: Number($('#embroidery-customer-id').value),
+    order_date: $('#embroidery-order-date').value || today(),
+    due_date: $('#embroidery-due-date').value || null,
+    school_name: $('#embroidery-school-name').value.trim() || null,
+    storage_location: $('#embroidery-storage-location').value.trim() || null,
+    status: $('#embroidery-status').value || 'RECEIVED',
+    deposit_amount: Number($('#embroidery-deposit-amount').value || 0),
+    payment_method: $('#embroidery-payment-method').value || 'CASH',
+    remarks: $('#embroidery-remarks').value.trim() || null,
+    items
+  };
+
+  try {
+    let saved;
+    if (editId) {
+      const res = await request(`/embroidery/${editId}`, { method: 'PUT', body: JSON.stringify(payload) });
+      saved = res.data;
+      showToast('บันทึกการแก้ไขออร์เดอร์ปักเสื้อเรียบร้อย');
+    } else {
+      const res = await request('/embroidery', { method: 'POST', body: JSON.stringify(payload) });
+      saved = res.data;
+      showToast(`เปิดออร์เดอร์ ${saved.order_number} เรียบร้อยแล้ว`);
+    }
+    closeEmbroideryModal();
+    await loadEmbroideryOrders();
+    if (!editId && saved && confirm(`บันทึกออร์เดอร์ ${saved.order_number} สำเร็จ ต้องการพิมพ์ Tag สติกเกอร์ติดเสื้อเลยหรือไม่?`)) {
+      window.open(`./print.html?embroidery_tag_id=${saved.id}`, '_blank', 'noopener');
+    }
+  } catch (err) {
+    if (errBox) {
+      errBox.textContent = err.message || 'บันทึกไม่สำเร็จ';
+      errBox.classList.remove('hidden');
+    }
+  }
+});
+
+$('#embroidery-table')?.addEventListener('change', async (e) => {
+  const select = e.target.closest('[data-emb-status-id]');
+  if (!select) return;
+  const id = select.dataset.embStatusId;
+  const status = select.value;
+  try {
+    await request(`/embroidery/${id}`, { method: 'PUT', body: JSON.stringify({ status }) });
+    showToast(`อัปเดตสถานะเป็น "${EMBROIDERY_STATUS_LABELS[status]?.label || status}" แล้ว`);
+    await loadEmbroideryMeta();
+  } catch (err) {
+    showGlobalError(err);
+    loadEmbroideryOrders();
+  }
+});
+
+$('#embroidery-table')?.addEventListener('click', async (e) => {
+  const lineBtn = e.target.closest('[data-emb-line]');
+  if (lineBtn) {
+    const rows = JSON.parse($('#embroidery-table').dataset.loadedRows || '[]');
+    const order = rows.find((r) => String(r.id) === String(lineBtn.dataset.embLine));
+    if (order) {
+      const msg = buildEmbroideryLineMessage(order);
+      try {
+        await navigator.clipboard.writeText(msg);
+        showToast('คัดลอกข้อความแจ้งลูกค้าแล้ว นำไปวางส่งใน LINE ได้เลย!');
+      } catch {
+        window.prompt('คัดลอกข้อความนี้ส่งให้ลูกค้าทาง LINE:', msg);
+      }
+    }
+    return;
+  }
+  const editBtn = e.target.closest('[data-emb-edit]');
+  if (editBtn) {
+    openEmbroideryModal(Number(editBtn.dataset.embEdit));
+    return;
+  }
+  const delBtn = e.target.closest('[data-emb-del]');
+  if (delBtn) {
+    if (!confirm('ยืนยันลบออร์เดอร์งานปักเสื้อนี้?')) return;
+    try {
+      await request(`/embroidery/${delBtn.dataset.embDel}`, { method: 'DELETE' });
+      showToast('ลบออร์เดอร์เรียบร้อย');
+      await loadEmbroideryOrders();
+    } catch (err) {
+      showGlobalError(err);
+    }
+  }
+});
+
+$('#embroidery-filter-button')?.addEventListener('click', () => loadEmbroideryOrders());
+$('#embroidery-search')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') loadEmbroideryOrders(); });
+$('#embroidery-status-filter')?.addEventListener('change', () => loadEmbroideryOrders());
+$('#embroidery-school-filter')?.addEventListener('change', () => loadEmbroideryOrders());
+$('#embroidery-thread-filter')?.addEventListener('change', () => loadEmbroideryOrders());
